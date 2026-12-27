@@ -2,8 +2,9 @@
 
 import { resortById } from "@/lib/catalog";
 import { refreshedLabel } from "@/lib/format";
+import { resortUrl } from "@/lib/resorts";
 import type { Camera, CameraStatus } from "@/lib/types";
-import { IconHeart } from "./icons";
+import { IconArrowRight, IconHeart } from "./icons";
 import { LiveImage } from "./LiveImage";
 
 type Props = {
@@ -14,9 +15,19 @@ type Props = {
   now: number;
   onOpen: () => void;
   onToggleFavorite: () => void;
+  onOpenResort?: (slug: string) => void;
 };
 
-export function CameraCard({ camera, favorite, refreshToken, status, now, onOpen, onToggleFavorite }: Props) {
+export function CameraCard({
+  camera,
+  favorite,
+  refreshToken,
+  status,
+  now,
+  onOpen,
+  onToggleFavorite,
+  onOpenResort,
+}: Props) {
   const resort = resortById[camera.resortId];
   const unavailable = camera.kind === "jpeg" && status?.available === false;
 
@@ -81,6 +92,23 @@ export function CameraCard({ camera, favorite, refreshToken, status, now, onOpen
             </a>
           </div>
         </>
+      ) : null}
+
+      {resort && onOpenResort ? (
+        <div className="card-resort-foot">
+          <a
+            href={resortUrl(resort.id)}
+            className="card-resort-link"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onOpenResort(resort.id);
+            }}
+          >
+            <span>Stran smučišča · vreme in ponudba</span>
+            <IconArrowRight />
+          </a>
+        </div>
       ) : null}
     </article>
   );

@@ -1499,3 +1499,797 @@ html[data-theme="dark"] .hero {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* ==========================================================================
+   Resort Landing Pages, Weather Card, Partner Grid & Directory Strip
+   ========================================================================== */
+
+.hero-resort-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 0.875rem;
+  border-radius: 14px;
+  background: var(--recess);
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 180ms ease, transform 160ms ease;
+}
+
+.hero-resort-link:hover {
+  background: var(--accent-soft);
+}
+
+.hero-resort-link:active {
+  transform: scale(0.98);
+}
+
+.home-directory {
+  margin-bottom: 1.25rem;
+}
+
+.home-directory-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.625rem;
+  padding: 0 0.25rem;
+}
+
+.home-directory-label {
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.home-directory-hint {
+  font-size: 0.75rem;
+  line-height: 1.333;
+  color: var(--muted);
+}
+
+.resort-directory-strip {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.25rem 0.125rem 0.5rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.resort-directory-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.resort-dir-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 0.9375rem;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-light), var(--shadow-dark);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.286;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 160ms ease, background 180ms ease, color 180ms ease;
+}
+
+.resort-dir-pill:hover {
+  background: var(--card-strong);
+  color: var(--accent-ink);
+}
+
+.resort-dir-pill:active {
+  transform: scale(0.97);
+}
+
+.resort-dir-region {
+  font-size: 0.75rem;
+  line-height: 1.333;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.card-resort-foot {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.card-resort-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border-radius: 14px;
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 180ms ease, transform 160ms ease;
+}
+
+.card-resort-link:hover {
+  background: var(--accent-soft);
+}
+
+.card-resort-link:active {
+  transform: scale(0.98);
+}
+
+.sheet-resort-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin-bottom: 0.625rem;
+  padding: 0 0.875rem;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.875rem;
+  line-height: 1.286;
+  font-weight: 650;
+  text-decoration: none;
+  transition: transform 160ms ease, background 180ms ease;
+}
+
+.sheet-resort-link:active {
+  transform: scale(0.98);
+}
+
+/* Resort Page Layout */
+.resort-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.resort-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.resort-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem 0 0.75rem;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-light), var(--shadow-dark);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.333;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 160ms ease, background 180ms ease;
+}
+
+.resort-back-btn:hover {
+  background: var(--card-strong);
+}
+
+.resort-back-btn:active {
+  transform: scale(0.97);
+}
+
+.resort-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.375rem 1.25rem;
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-light), var(--shadow-dark);
+}
+
+.resort-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.resort-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 30px;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: var(--recess);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  font-weight: 600;
+}
+
+.resort-pill.accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.resort-pill.live {
+  background: var(--recess);
+  color: var(--ink);
+}
+
+.resort-title {
+  margin: 0 0 0.5rem;
+  font-size: clamp(2rem, 5vw, 2.75rem);
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.resort-lead {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 0.9375rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.resort-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.resort-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.125rem;
+  text-decoration: none;
+}
+
+/* Section Headers */
+.section-kicker {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+.section-title {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.273;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.section-subtitle {
+  margin: 0.375rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.875rem;
+  padding: 0 0.25rem;
+}
+
+.section-meta {
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Weather & Snow Forecast Card */
+.weather-card {
+  padding: 1.25rem;
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-light), var(--shadow-dark);
+}
+
+.weather-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.weather-source-pill {
+  flex-shrink: 0;
+  padding: 0.3125rem 0.75rem;
+  border-radius: 999px;
+  background: var(--recess);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.333;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-current {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 20px;
+  background: var(--recess);
+}
+
+.weather-now-main {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.weather-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.weather-temp-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.weather-temp {
+  font-size: 2rem;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.weather-condition {
+  font-size: 1rem;
+  line-height: 1.375;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.weather-feels {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.weather-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.weather-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.weather-metric strong {
+  font-size: 0.9375rem;
+  line-height: 1.333;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.weather-days {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.weather-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border-radius: 18px;
+  background: var(--card-strong);
+  border: 1px solid var(--line);
+}
+
+.weather-day-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+
+.weather-day-top strong {
+  font-size: 0.9375rem;
+  line-height: 1.333;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.weather-day-top span {
+  font-size: 0.75rem;
+  line-height: 1.333;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-day-cond {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.weather-day-cond svg {
+  flex-shrink: 0;
+  color: var(--accent-ink);
+}
+
+.weather-day-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.weather-day-temps {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.333;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-day-temps strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.weather-day-temps span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.weather-snow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  background: var(--recess);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.333;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-snow-pill.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.weather-fallback {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 16px;
+  background: var(--recess);
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.weather-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.weather-skel-bar,
+.weather-skel-card {
+  border-radius: 18px;
+  background: var(--recess);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.weather-skel-bar.wide {
+  height: 88px;
+}
+
+.weather-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.weather-skel-card {
+  height: 108px;
+}
+
+/* Partner Marketing Section (2x2 on desktop, stacked on mobile) */
+.partner-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+
+.partner-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.875rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-light), var(--shadow-dark);
+}
+
+.partner-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.partner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.partner-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.partner-badge.example {
+  background: var(--recess);
+  color: var(--muted);
+}
+
+.partner-badge.live {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.partner-title {
+  margin: 0 0 0.375rem;
+  font-size: 1.0625rem;
+  line-height: 1.294;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.partner-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.partner-card-foot {
+  padding-top: 0.25rem;
+}
+
+.partner-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  background: var(--recess);
+  color: var(--accent-ink);
+  font-size: 0.875rem;
+  line-height: 1.286;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background 180ms ease, transform 160ms ease;
+}
+
+.partner-cta:hover {
+  background: var(--accent-soft);
+}
+
+.partner-cta:active {
+  transform: scale(0.97);
+}
+
+/* Social / Meta Partner Strip */
+.social-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-light), var(--shadow-dark);
+}
+
+.social-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+}
+
+.social-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.social-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.social-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.294;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.social-note {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.social-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.resort-directory-section {
+  padding-top: 0.25rem;
+}
+
+@media (min-width: 720px) {
+  .resort-hero {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 1.75rem 1.75rem;
+  }
+
+  .resort-actions {
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+
+  .weather-card {
+    padding: 1.5rem;
+  }
+
+  .weather-current {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.125rem 1.25rem;
+  }
+
+  .weather-metrics {
+    min-width: 280px;
+  }
+
+  .weather-days,
+  .weather-skel-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .partner-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .social-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.375rem 1.5rem;
+  }
+
+  .social-actions {
+    flex-shrink: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-skel-bar,
+  .weather-skel-card {
+    animation: none;
+  }
+}

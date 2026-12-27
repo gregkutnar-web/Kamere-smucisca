@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { cameraById, cameras, resortById, resorts } from "@/lib/catalog";
+import { resortUrl } from "@/lib/resorts";
 import type { Camera, CameraStatus } from "@/lib/types";
-import { IconExpand, IconHeart, IconMap, IconMountain } from "./icons";
+import { IconArrowRight, IconExpand, IconHeart, IconMap, IconMountain } from "./icons";
 import { LiveImage } from "./LiveImage";
 
 const FEATURED_IDS = ["krvavec-s", "vogel-1", "rogla-sw", "kanin-e"] as const;
@@ -13,6 +14,7 @@ type Props = {
   refreshToken: number;
   favoritesCount: number;
   onOpenCamera: (camera: Camera) => void;
+  onOpenResort: (slug: string) => void;
   onOpenMap: () => void;
   onOpenFavorites: () => void;
 };
@@ -22,6 +24,7 @@ export function HeroSection({
   refreshToken,
   favoritesCount,
   onOpenCamera,
+  onOpenResort,
   onOpenMap,
   onOpenFavorites,
 }: Props) {
@@ -60,7 +63,7 @@ export function HeroSection({
         <h1 className="hero-title">Razmere na smučiščih v živo</h1>
 
         <p className="hero-subtitle">
-          Trenutne slike s Krvavca, Vogla, Rogle, Kanina in Kranjske Gore — hitro, pregledno in brez odvečnega iskanja.
+          Trenutne slike s Krvavca, Vogla, Rogle, Kanina in Kranjske Gore — z vremensko napovedjo in stranjo za vsako smučišče.
         </p>
 
         <div className="hero-stats" aria-label="Trenutno stanje">
@@ -138,6 +141,21 @@ export function HeroSection({
               );
             })}
           </div>
+
+          {activeResort ? (
+            <a
+              href={resortUrl(activeResort.id)}
+              className="hero-resort-link"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                onOpenResort(activeResort.id);
+              }}
+            >
+              <span>Odpri stran smučišča {activeResort.name} · vreme in ponudba</span>
+              <IconArrowRight />
+            </a>
+          ) : null}
         </div>
       ) : null}
     </section>

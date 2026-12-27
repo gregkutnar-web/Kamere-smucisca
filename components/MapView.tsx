@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { camerasForResort, liveCameraCount, resorts } from "@/lib/catalog";
+import { camerasForResort, liveCameraCount, resortById, resorts } from "@/lib/catalog";
 import { cameraCountLabel } from "@/lib/format";
+import { resortUrl } from "@/lib/resorts";
 import type { Camera, Resort } from "@/lib/types";
+import { IconArrowRight } from "./icons";
 
 type Props = {
+  initialResortId?: string | null;
   onOpenCamera: (camera: Camera) => void;
+  onOpenResort?: (slug: string) => void;
 };
 
 const DETENTS = {
@@ -15,10 +19,13 @@ const DETENTS = {
   full: 0.86,
 };
 
-export function MapView({ onOpenCamera }: Props) {
+export function MapView({ initialResortId, onOpenCamera, onOpenResort }: Props) {
   const mapNode = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
-  const [selected, setSelected] = useState<Resort | null>(resorts[0] ?? null);
+  const [selected, setSelected] = useState<Resort | null>(() => {
+    if (initialResortId && resortById[initialResortId]) return resortById[initialResortId];
+    return resorts[0] ?? null;
+  });
   const [detent, setDetent] = useState<keyof typeof DETENTS>("half");
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const [desktop, setDesktop] = useState(false);
@@ -26,6 +33,12 @@ export function MapView({ onOpenCamera }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const selectedCameras = useMemo(() => (selected ? camerasForResort(selected.id) : []), [selected]);
+
+  useEffect(() => {
+    if (initialResortId && resortById[initialResortId]) {
+      setSelected(resortById[initialResortId]);
+    }
+  }, [initialResortId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,8 +74,13 @@ export function MapView({ onOpenCamera }: Props) {
         });
       }
 
-      const bounds = L.latLngBounds(resorts.map((resort) => [resort.lat, resort.lng] as [number, number]));
-      map.fitBounds(bounds, { paddingTopLeft: [28, 28], paddingBottomRight: [28, 180] });
+      const initial = initialResortId ? resortById[initialResortId] : null;
+      if (initial) {
+        map.setView([initial.lat, initial.lng], 11);
+      } else {
+        const bounds = L.latLngBounds(resorts.map((resort) => [resort.lat, resort.lng] as [number, number]));
+        map.fitBounds(bounds, { paddingTopLeft: [28, 28], paddingBottomRight: [28, 180] });
+      }
 
       mapRef.current = map;
       setTimeout(() => map.invalidateSize(), 80);
@@ -74,7 +92,7 @@ export function MapView({ onOpenCamera }: Props) {
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [initialResortId]);
 
   useEffect(() => {
     if (!selected || !mapRef.current) return;
@@ -149,6 +167,20 @@ export function MapView({ onOpenCamera }: Props) {
           )}
         </div>
         <div className="sheet-body">
+          {selected && onOpenResort ? (
+            <a
+              href={resortUrl(selected.id)}
+              className="sheet-resort-link"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                onOpenResort(selected.id);
+              }}
+            >
+              <span>Stran smučišča {selected.name} · vreme in ponudba</span>
+              <IconArrowRight />
+            </a>
+          ) : null}
           {selectedCameras.map((camera) => (
             <button key={camera.id} className="resort-row" onClick={() => (camera.kind === "external" && camera.externalUrl ? window.open(camera.externalUrl, "_blank", "noopener,noreferrer") : onOpenCamera(camera))}>
               <span>
