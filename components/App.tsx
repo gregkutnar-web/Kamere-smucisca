@@ -7,6 +7,8 @@ import { normalizeSearch } from "@/lib/format";
 import { readTheme, writeTheme, type Theme } from "@/lib/theme";
 import type { Camera, CameraStatus, FilterId } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
+import { HeaderBanner } from "./HeaderBanner";
+import { HeroSection } from "./HeroSection";
 import { IconCamera, IconHeart, IconMap, IconMoon, IconRefresh, IconSearch, IconSun } from "./icons";
 import { MapView } from "./MapView";
 import { Viewer } from "./Viewer";
@@ -149,6 +151,8 @@ export function App() {
     }
   }
 
+  const showHero = tab === "kamere" && query.trim().length === 0;
+
   const title = tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
   const subtitle =
     tab === "zemljevid"
@@ -172,21 +176,60 @@ export function App() {
       </aside>
 
       <div className="shell">
-        <header className="topbar">
-          <div>
-            <p className="brand-kicker">Slovenija · kamere v živo</p>
-            <h1 className="display">{title}</h1>
-            <p className="subtitle">{subtitle}</p>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
-              <IconRefresh />
-            </button>
-            <button className="theme-toggle" onClick={toggleTheme} aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}>
-              {theme === "light" ? <IconMoon /> : <IconSun />}
-            </button>
-          </div>
-        </header>
+        <HeaderBanner />
+
+        {showHero ? (
+          <>
+            <header className="hero-utility-bar">
+              <div className="hero-brand-lockup">
+                <span className="hero-brand-dot" aria-hidden="true">S</span>
+                <span className="hero-brand-name">Kamere smučišč</span>
+                <span className="hero-brand-region">Slovenija</span>
+              </div>
+              <div className="topbar-actions">
+                <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
+                  <IconRefresh />
+                </button>
+                <button
+                  className="theme-toggle"
+                  onClick={toggleTheme}
+                  aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
+                >
+                  {theme === "light" ? <IconMoon /> : <IconSun />}
+                </button>
+              </div>
+            </header>
+
+            <HeroSection
+              statuses={statuses}
+              refreshToken={refreshToken}
+              favoritesCount={favorites.length}
+              onOpenCamera={setOpenCamera}
+              onOpenMap={() => setTab("zemljevid")}
+              onOpenFavorites={() => setTab("priljubljene")}
+            />
+          </>
+        ) : (
+          <header className="topbar">
+            <div>
+              <p className="brand-kicker">Slovenija · kamere v živo</p>
+              <h1 className="display">{title}</h1>
+              <p className="subtitle">{subtitle}</p>
+            </div>
+            <div className="topbar-actions">
+              <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
+                <IconRefresh />
+              </button>
+              <button
+                className="theme-toggle"
+                onClick={toggleTheme}
+                aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
+              >
+                {theme === "light" ? <IconMoon /> : <IconSun />}
+              </button>
+            </div>
+          </header>
+        )}
 
         {tab !== "zemljevid" ? (
           <div className="toolbar">
