@@ -1,0 +1,14 @@
+{
+  "name": "Smučišča",
+  "short_name": "Smučišča",
+  "description": "Spletne kamere slovenskih smučišč",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F2EF",
+  "theme_color": "#F4F2EF",
+  "lang": "sl",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

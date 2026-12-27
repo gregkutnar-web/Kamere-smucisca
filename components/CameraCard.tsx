@@ -1,0 +1,87 @@
+"use client";
+
+import { resortById } from "@/lib/catalog";
+import { refreshedLabel } from "@/lib/format";
+import type { Camera, CameraStatus } from "@/lib/types";
+import { IconHeart } from "./icons";
+import { LiveImage } from "./LiveImage";
+
+type Props = {
+  camera: Camera;
+  favorite: boolean;
+  refreshToken: number;
+  status?: CameraStatus;
+  now: number;
+  onOpen: () => void;
+  onToggleFavorite: () => void;
+};
+
+export function CameraCard({ camera, favorite, refreshToken, status, now, onOpen, onToggleFavorite }: Props) {
+  const resort = resortById[camera.resortId];
+  const unavailable = camera.kind === "jpeg" && status?.available === false;
+
+  return (
+    <article className="card">
+      <button className="media" onClick={onOpen} aria-label={`Odpri ${camera.title}, ${camera.view}`} style={{ width: "100%", padding: 0, border: 0 }}>
+        {camera.kind === "jpeg" ? (
+          unavailable ? (
+            <div className="unavailable">
+              <strong>Slika ni na voljo</strong>
+              <span>Kamera trenutno ne pošilja slike.</span>
+            </div>
+          ) : (
+            <LiveImage cameraId={camera.id} alt={`${camera.title}, ${camera.view}`} refreshToken={refreshToken} />
+          )
+        ) : null}
+        {camera.kind === "youtube" && camera.youtubeId ? (
+          <img
+            className="ready"
+            src={`https://i.ytimg.com/vi/${camera.youtubeId}/hqdefault.jpg`}
+            alt={`${camera.title}, ${camera.view}`}
+          />
+        ) : null}
+        {camera.kind === "external" ? (
+          <div className="partner-visual">
+            <strong>{resort?.altitude}</strong>
+            <span>{resort?.regionLabel}</span>
+          </div>
+        ) : null}
+      </button>
+
+      <div className="card-body">
+        <div>
+          <h2 className="card-title">{camera.title}</h2>
+          <p className="card-view">{camera.view}</p>
+          <div className="badges">
+            {camera.kind === "youtube" ? <span className="badge live">V živo</span> : null}
+            {camera.kind === "jpeg" && status?.available !== false ? (
+              <span className="badge">{refreshedLabel(status?.capturedAt ?? null, now)}</span>
+            ) : null}
+            {camera.kind === "jpeg" && status?.available === false ? <span className="badge">Ni slike</span> : null}
+            <span className="badge">{camera.source}</span>
+            {resort ? <span className="badge">{resort.regionLabel}</span> : null}
+          </div>
+        </div>
+        <button
+          className={`heart ${favorite ? "on" : ""}`}
+          aria-pressed={favorite}
+          aria-label={favorite ? "Odstrani iz priljubljenih" : "Dodaj med priljubljene"}
+          onClick={onToggleFavorite}
+        >
+          <IconHeart filled={favorite} />
+        </button>
+      </div>
+
+      {camera.kind === "external" && camera.externalUrl ? (
+        <>
+          <p className="partner-note">Vgradnja prenosa v živo čaka na odobritev partnerja.</p>
+          <div style={{ padding: "8px 6px 4px" }}>
+            <a className="primary-btn" href={camera.externalUrl} target="_blank" rel="noopener noreferrer">
+              Odpri prenos v živo ↗
+            </a>
+          </div>
+        </>
+      ) : null}
+    </article>
+  );
+}
