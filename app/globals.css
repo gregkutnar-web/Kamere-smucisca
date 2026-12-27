@@ -4,7 +4,7 @@
   --card-strong: #ffffff;
   --ink: #1f1e1c;
   --muted: #5e5a55;
-  --faint: #8a847c;
+  --faint: #66615a;
   --accent: #0071e3;
   --accent-ink: #0055b3;
   --accent-soft: rgba(0, 113, 227, 0.10);
@@ -33,7 +33,7 @@ html[data-theme="dark"] {
   --card-strong: #2c2c2e;
   --ink: #f5f2ee;
   --muted: #c4beb6;
-  --faint: #9a948c;
+  --faint: #a8a29a;
   --accent: #4da3ff;
   --accent-ink: #4da3ff;
   --accent-soft: rgba(77, 163, 255, 0.18);
@@ -88,7 +88,7 @@ a { color: inherit; }
 
 .app {
   min-height: 100dvh;
-  padding: calc(18px + var(--safe-top)) 16px calc(var(--tab-h) + 28px + var(--safe-bottom));
+  padding: calc(1.125rem + var(--safe-top)) 1rem calc(var(--tab-h) + 1.75rem + var(--safe-bottom));
 }
 
 .shell {
@@ -100,31 +100,33 @@ a { color: inherit; }
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 0.75rem;
+  margin-bottom: 1.125rem;
 }
 
 .brand-kicker {
-  margin: 0 0 4px;
+  margin: 0 0 0.25rem;
   color: var(--accent-ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  line-height: 1.385;
   font-weight: 650;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
 }
 
 .display {
   margin: 0;
-  font-size: 34px;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  font-weight: 720;
+  font-size: 2.125rem;
+  line-height: 1.206;
+  letter-spacing: -0.02em;
+  font-weight: 700;
 }
 
 .subtitle {
-  margin: 8px 0 0;
+  margin: 0.5rem 0 0;
   color: var(--muted);
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 0.9375rem;
+  line-height: 1.333;
+  letter-spacing: 0;
 }
 
 .icon-btn, .theme-toggle, .heart, .ghost-btn, .round-btn {
@@ -155,8 +157,8 @@ a { color: inherit; }
 .toolbar {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }
 
 .search {
@@ -203,7 +205,7 @@ a { color: inherit; }
 .pill-indicator {
   position: absolute;
   top: 4px;
-  height: 40px;
+  height: 44px;
   border-radius: 999px;
   background: var(--accent);
   box-shadow: 0 8px 18px var(--accent-glow);
@@ -215,15 +217,16 @@ a { color: inherit; }
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 44px;
+  padding: 0 1rem;
   border-radius: 999px;
   color: var(--muted);
   background: var(--glass);
   border: 1px solid var(--line);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  line-height: 1.385;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -234,22 +237,23 @@ a { color: inherit; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: 4px 2px 14px;
+  gap: 0.75rem;
+  margin: 0.25rem 0.125rem 0.875rem;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  line-height: 1.385;
 }
 
 .grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .card {
   width: 100%;
   text-align: left;
-  padding: 12px;
+  padding: 0.75rem;
   border-radius: var(--radius-xl);
   background: var(--card);
   box-shadow: var(--shadow-light), var(--shadow-dark);
@@ -259,7 +263,7 @@ a { color: inherit; }
 .media {
   position: relative;
   overflow: hidden;
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--recess);
   aspect-ratio: 16 / 10;
   box-shadow: var(--shadow-press);
@@ -353,28 +357,31 @@ a { color: inherit; }
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 6px 4px;
+  gap: 0.75rem;
+  padding: 0.875rem 0.5rem 0.5rem;
 }
 
 .card-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 680;
-  letter-spacing: -0.02em;
+  font-size: 1.0625rem;
+  line-height: 1.294;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .card-view {
-  margin: 3px 0 0;
+  margin: 0.25rem 0 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  line-height: 1.385;
+  letter-spacing: 0;
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
 }
 
 .badge {
@@ -385,7 +392,9 @@ a { color: inherit; }
   border-radius: 999px;
   background: var(--recess);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  letter-spacing: 0.01em;
   font-weight: 650;
 }
 
@@ -422,8 +431,9 @@ a { color: inherit; }
 .partner-note {
   margin: 10px 6px 2px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  letter-spacing: 0.01em;
 }
 
 .primary-btn, .link-btn {
@@ -465,7 +475,9 @@ a { color: inherit; }
   min-height: 52px;
   border-radius: 20px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  letter-spacing: 0.01em;
   font-weight: 680;
   display: flex;
   flex-direction: column;
@@ -494,7 +506,9 @@ a { color: inherit; }
 .empty h2 {
   margin: 0 0 8px;
   color: var(--ink);
-  font-size: 22px;
+  font-size: 1.375rem;
+  line-height: 1.273;
+  letter-spacing: -0.015em;
 }
 
 .viewer {
@@ -533,21 +547,21 @@ a { color: inherit; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px 8px;
+  gap: 0.625rem;
+  padding: 0.625rem 1rem 0.5rem;
 }
 
 .viewer-stage {
   flex: 1;
-  margin: 0 12px;
-  border-radius: 24px;
+  margin: 0 0.75rem;
+  border-radius: 20px;
   overflow: hidden;
   background: #111;
   min-height: 240px;
 }
 
 .viewer-meta {
-  padding: 14px 18px calc(18px + var(--safe-bottom));
+  padding: 0.875rem 1.125rem calc(1.125rem + var(--safe-bottom));
 }
 
 .viewer-actions {
@@ -653,15 +667,16 @@ html[data-theme="dark"] .leaflet-tile { filter: invert(1) hue-rotate(180deg) bri
 }
 
 .footer-note {
-  margin: 22px 4px 0;
+  margin: 1.375rem 0.25rem 0;
   color: var(--faint);
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 0.75rem;
+  line-height: 1.333;
+  letter-spacing: 0.01em;
 }
 
 @media (min-width: 860px) {
   .app {
-    padding: 28px 28px 36px 132px;
+    padding: 1.75rem 1.75rem 2.25rem 8.25rem;
   }
 
   .grid {
