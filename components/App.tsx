@@ -12,6 +12,7 @@ import { HeaderBanner } from "./HeaderBanner";
 import { HeroSection } from "./HeroSection";
 import { IconCamera, IconHeart, IconMap, IconMoon, IconRefresh, IconSearch, IconSun } from "./icons";
 import { MapView } from "./MapView";
+import { PhotoHeader } from "./PhotoHeader";
 import { ResortPage } from "./ResortPage";
 import { Viewer } from "./Viewer";
 
@@ -40,6 +41,7 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [openCamera, setOpenCamera] = useState<Camera | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const gridAnchorRef = useRef<HTMLDivElement | null>(null);
   const [wave, setWave] = useState<{ x: number; y: number } | null>(null);
   const filterRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState({ x: 0, w: 0 });
@@ -195,7 +197,15 @@ export function App() {
     }
   }
 
-  const showHero = !activeResortSlug && tab === "kamere" && query.trim().length === 0;
+  const showPhotoHeader = !activeResortSlug && tab === "kamere";
+  const showHero = showPhotoHeader && query.trim().length === 0;
+
+  function scrollToCameras() {
+    const node = gridAnchorRef.current;
+    if (!node) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
 
   const title = tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
   const subtitle =
@@ -206,7 +216,29 @@ export function App() {
         : "Žive slike slovenskih smučišč, hitro in pregledno.";
 
   return (
-    <div className="app">
+    <div className={"app" + (showPhotoHeader ? " app-with-photo-header" : "")}>
+      {showPhotoHeader ? (
+        <PhotoHeader
+          query={query}
+          onQueryChange={setQuery}
+          onSubmitSearch={scrollToCameras}
+          onOpenResort={navigateToResort}
+          actions={
+            <>
+              <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
+                <IconRefresh />
+              </button>
+              <button
+                className="theme-toggle"
+                onClick={toggleTheme}
+                aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
+              >
+                {theme === "light" ? <IconMoon /> : <IconSun />}
+              </button>
+            </>
+          }
+        />
+      ) : null}
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <button className="side-brand" onClick={() => setSidebarOpen((value) => !value)} aria-label="Odpri meni">
           S
@@ -246,6 +278,7 @@ export function App() {
 
             {showHero ? (
               <>
+                {showPhotoHeader ? null : (
                 <header className="hero-utility-bar">
                   <div className="hero-brand-lockup">
                     <span className="hero-brand-dot" aria-hidden="true">S</span>
@@ -265,6 +298,7 @@ export function App() {
                     </button>
                   </div>
                 </header>
+                )}
 
                 <HeroSection
                   statuses={statuses}
@@ -300,7 +334,7 @@ export function App() {
                   </div>
                 </section>
               </>
-            ) : (
+            ) : showPhotoHeader ? null : (
               <header className="topbar">
                 <div>
                   <p className="brand-kicker">Slovenija · kamere v živo</p>
@@ -323,7 +357,8 @@ export function App() {
             )}
 
             {tab !== "zemljevid" ? (
-              <div className="toolbar">
+              <div className={"toolbar" + (showPhotoHeader ? " toolbar-filters-only" : "")} ref={gridAnchorRef}>
+                {showPhotoHeader ? null : (
                 <label className={`search ${searchOpen || query ? "expanded" : ""}`}>
                   <IconSearch />
                   <input
@@ -335,6 +370,7 @@ export function App() {
                     aria-label="Iskanje"
                   />
                 </label>
+                )}
                 {tab === "kamere" ? (
                   <div className="filters" role="tablist" aria-label="Filtri smučišč">
                     <span className="pill-indicator" style={{ width: indicator.w, transform: `translateX(${indicator.x}px)` }} />
