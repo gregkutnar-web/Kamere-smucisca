@@ -31,4 +31,4 @@ export type CameraStatus = {
   capturedAt: string | null;
 };
 
-export type FilterId = "all" | "live" | RegionId;
+export type FilterId = "all" | "video" | "photo" | RegionId;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { cameras, FILTERS, resortById, resorts } from "@/lib/catalog";
+import { cameras, FILTER_GROUPS, FILTERS, resortById, resorts } from "@/lib/catalog";
 import { cameraCountLabel, normalizeSearch } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
 import type { FilterId } from "@/lib/types";
@@ -373,21 +373,30 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                 }}
               >
                 <p className="photo-search-group-label" id="photo-search-filters-label">Hitri filtri</p>
-                <div className="photo-search-chips" role="group" aria-labelledby="photo-search-filters-label">
-                  {FILTERS.map((item) => {
-                    const isActive = filter === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={"photo-search-chip" + (isActive ? " active" : "")}
-                        aria-pressed={isActive}
-                        onClick={() => applyFilter(item.id)}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
+                <div className="photo-search-filter-groups" role="group" aria-labelledby="photo-search-filters-label">
+                  {FILTER_GROUPS.map((group) => (
+                    <div className="photo-search-filter-group" key={group.id}>
+                      <p className="photo-search-subgroup-label" id={`photo-search-filter-${group.id}`}>
+                        {group.label}
+                      </p>
+                      <div className="photo-search-chips" role="group" aria-labelledby={`photo-search-filter-${group.id}`}>
+                        {group.filters.map((item) => {
+                          const isActive = filter === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={"photo-search-chip" + (isActive ? " active" : "")}
+                              aria-pressed={isActive}
+                              onClick={() => applyFilter(item.id)}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {popularResorts.length > 0 ? (

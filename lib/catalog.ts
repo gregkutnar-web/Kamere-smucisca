@@ -1,12 +1,30 @@
 import type { Camera, FilterId, Resort } from "./types";
 
-export const FILTERS: { id: FilterId; label: string }[] = [
-  { id: "all", label: "Vsa smučišča" },
-  { id: "live", label: "Z live sliko" },
-  { id: "gorenjska", label: "Gorenjska" },
-  { id: "pohorje", label: "Pohorje & Štajerska" },
-  { id: "primorska", label: "Primorska & Severna" },
+export type FilterOption = { id: FilterId; label: string };
+
+/** Filtri v dveh skupinah: vrsta prikaza in regije. */
+export const FILTER_GROUPS: { id: "kind" | "region"; label: string; filters: FilterOption[] }[] = [
+  {
+    id: "kind",
+    label: "Vrsta prikaza",
+    filters: [
+      { id: "all", label: "Vsa smučišča" },
+      { id: "video", label: "Live Video" },
+      { id: "photo", label: "Live Slika" },
+    ],
+  },
+  {
+    id: "region",
+    label: "Regije",
+    filters: [
+      { id: "gorenjska", label: "Gorenjska" },
+      { id: "pohorje", label: "Pohorje & Štajerska" },
+      { id: "primorska", label: "Primorska & Severna" },
+    ],
+  },
 ];
+
+export const FILTERS: FilterOption[] = FILTER_GROUPS.flatMap((group) => group.filters);
 
 export const resorts: Resort[] = [
   {
@@ -100,6 +118,15 @@ export const resorts: Resort[] = [
     lng: 13.722,
   },
   {
+    id: "zelenica",
+    name: "Zelenica",
+    region: "gorenjska",
+    regionLabel: "Karavanke",
+    altitude: "1088–1536 m",
+    lat: 46.4366,
+    lng: 14.2348,
+  },
+  {
     id: "soriska-planina",
     name: "Soriška planina",
     region: "gorenjska",
@@ -179,27 +206,6 @@ export const resorts: Resort[] = [
 ];
 
 export const cameras: Camera[] = [
-  { id: "krvavec-s", resortId: "krvavec", title: "Krvavec", view: "Pogled proti jugu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "krvavec-w", resortId: "krvavec", title: "Krvavec", view: "Pogled proti zahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "vogel-arso-n", resortId: "vogel", title: "Vogel", view: "ARSO · pogled proti severu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "vogel-1", resortId: "vogel", title: "Vogel", view: "Šija · smučarske proge", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "vogel-2", resortId: "vogel", title: "Vogel", view: "Panorama nad meglo", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "vogel-3", resortId: "vogel", title: "Vogel", view: "Zgornja postaja · podatki", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "vogel-5", resortId: "vogel", title: "Vogel", view: "Ski center · Snežko", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "vogel-7", resortId: "vogel", title: "Vogel", view: "Zgornja postaja", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "vogel-8", resortId: "vogel", title: "Vogel", view: "Sedežnica proti vrhu", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "kanin-e", resortId: "kanin", title: "Kanin", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "kanin-sw", resortId: "kanin", title: "Kanin", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "kanin-nw", resortId: "kanin", title: "Kanin", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "rogla-sw", resortId: "rogla", title: "Rogla", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "rogla-nw", resortId: "rogla", title: "Rogla", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "trije-kralji-ne", resortId: "trije-kralji", title: "Trije kralji", view: "Pogled proti severovzhodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "trije-kralji-nw", resortId: "trije-kralji", title: "Trije kralji", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "sorica-sw", resortId: "zgornja-sorica", title: "Zgornja Sorica", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "sorica-se", resortId: "zgornja-sorica", title: "Zgornja Sorica", view: "Pogled proti jugovzhodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "hocko-n", resortId: "hocko-pohorje", title: "Hočko Pohorje", view: "Pogled proti severu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "hocko-e", resortId: "hocko-pohorje", title: "Hočko Pohorje", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "kredarica-e", resortId: "kredarica", title: "Kredarica", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
   {
     id: "kg-ski-arena",
     resortId: "kranjska-gora",
@@ -227,6 +233,54 @@ export const cameras: Camera[] = [
     source: "Vir: Kranjska Gora",
     youtubeId: "BSrovWF5pc4",
   },
+  {
+    id: "zelenica-ljubelj",
+    resortId: "zelenica",
+    title: "Zelenica",
+    view: "Plato na Ljubelju",
+    kind: "youtube",
+    source: "Vir: Zelenica",
+    youtubeId: "9qmkZDkvkB4",
+  },
+  {
+    id: "zelenica-dom",
+    resortId: "zelenica",
+    title: "Zelenica",
+    view: "Dom na Zelenici",
+    kind: "youtube",
+    source: "Vir: Zelenica",
+    youtubeId: "sgYtDVfVMSA",
+  },
+  {
+    id: "zelenica-vrtaca",
+    resortId: "zelenica",
+    title: "Zelenica",
+    view: "Koča Vrtača",
+    kind: "youtube",
+    source: "Vir: Zelenica",
+    youtubeId: "IXjuAJkt4II",
+  },
+  { id: "krvavec-s", resortId: "krvavec", title: "Krvavec", view: "Pogled proti jugu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "krvavec-w", resortId: "krvavec", title: "Krvavec", view: "Pogled proti zahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "vogel-arso-n", resortId: "vogel", title: "Vogel", view: "ARSO · pogled proti severu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "vogel-1", resortId: "vogel", title: "Vogel", view: "Šija · smučarske proge", kind: "jpeg", source: "Vir: Vogel" },
+  { id: "vogel-2", resortId: "vogel", title: "Vogel", view: "Panorama nad meglo", kind: "jpeg", source: "Vir: Vogel" },
+  { id: "vogel-3", resortId: "vogel", title: "Vogel", view: "Zgornja postaja · podatki", kind: "jpeg", source: "Vir: Vogel" },
+  { id: "vogel-5", resortId: "vogel", title: "Vogel", view: "Ski center · Snežko", kind: "jpeg", source: "Vir: Vogel" },
+  { id: "vogel-7", resortId: "vogel", title: "Vogel", view: "Zgornja postaja", kind: "jpeg", source: "Vir: Vogel" },
+  { id: "vogel-8", resortId: "vogel", title: "Vogel", view: "Sedežnica proti vrhu", kind: "jpeg", source: "Vir: Vogel" },
+  { id: "kanin-e", resortId: "kanin", title: "Kanin", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "kanin-sw", resortId: "kanin", title: "Kanin", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "kanin-nw", resortId: "kanin", title: "Kanin", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "rogla-sw", resortId: "rogla", title: "Rogla", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "rogla-nw", resortId: "rogla", title: "Rogla", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "trije-kralji-ne", resortId: "trije-kralji", title: "Trije kralji", view: "Pogled proti severovzhodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "trije-kralji-nw", resortId: "trije-kralji", title: "Trije kralji", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "sorica-sw", resortId: "zgornja-sorica", title: "Zgornja Sorica", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "sorica-se", resortId: "zgornja-sorica", title: "Zgornja Sorica", view: "Pogled proti jugovzhodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "hocko-n", resortId: "hocko-pohorje", title: "Hočko Pohorje", view: "Pogled proti severu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "hocko-e", resortId: "hocko-pohorje", title: "Hočko Pohorje", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
+  { id: "kredarica-e", resortId: "kredarica", title: "Kredarica", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
   {
     id: "soriska-live",
     resortId: "soriska-planina",

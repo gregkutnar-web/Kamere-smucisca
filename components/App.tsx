@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { cameras, FILTERS, resortById, resorts } from "@/lib/catalog";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { cameras, FILTER_GROUPS, resortById, resorts } from "@/lib/catalog";
 import { readFavorites, writeFavorites } from "@/lib/favorites";
 import { normalizeSearch, refreshedLabel } from "@/lib/format";
 import { parseResortSlug, resortUrl } from "@/lib/resorts";
@@ -159,8 +159,9 @@ export function App() {
       if (!resort) return false;
       if (tab === "priljubljene" && !favorites.includes(camera.id)) return false;
       if (tab !== "priljubljene") {
-        if (filter === "live" && camera.kind === "external") return false;
-        if (filter !== "all" && filter !== "live" && resort.region !== filter) return false;
+        if (filter === "video" && camera.kind !== "youtube") return false;
+        if (filter === "photo" && camera.kind !== "jpeg") return false;
+        if (filter !== "all" && filter !== "video" && filter !== "photo" && resort.region !== filter) return false;
       }
       if (!needle) return true;
       const haystack = normalizeSearch(`${camera.title} ${camera.view} ${resort.name} ${resort.regionLabel} ${camera.source}`);
@@ -198,9 +199,10 @@ export function App() {
 
   const showPhotoHeader = !activeResortSlug && tab === "kamere";
 
-  const liveCount = useMemo(() => {
+  const videoCount = useMemo(() => cameras.filter((camera) => camera.kind === "youtube").length, []);
+  const photoCount = useMemo(() => {
     return cameras.filter((camera) => {
-      if (camera.kind === "external") return false;
+      if (camera.kind !== "jpeg") return false;
       const st = statuses[camera.id];
       return st ? st.available : true;
     }).length;
@@ -297,7 +299,11 @@ export function App() {
               <section className="live-stats-strip" aria-label="Trenutno stanje kamer">
                 <span className="live-stat">
                   <span className="live-stat-dot" aria-hidden="true" />
-                  <strong>{liveCount}</strong>&nbsp;{liveCount === 1 ? "kamera" : liveCount === 2 ? "kameri" : liveCount === 3 || liveCount === 4 ? "kamere" : "kamer"} v živo
+                  <strong>{videoCount}</strong>&nbsp;video v živo
+                </span>
+                <span className="live-stat-sep" aria-hidden="true" />
+                <span className="live-stat">
+                  <strong>{photoCount}</strong>&nbsp;{photoCount === 1 ? "slika" : photoCount === 2 ? "sliki" : photoCount === 3 || photoCount === 4 ? "slike" : "slik"} v živo
                 </span>
                 <span className="live-stat-sep" aria-hidden="true" />
                 <span className="live-stat">
@@ -350,17 +356,24 @@ export function App() {
                 {tab === "kamere" ? (
                   <div className="filters" role="tablist" aria-label="Filtri smučišč">
                     <span className="pill-indicator" style={{ width: indicator.w, transform: `translateX(${indicator.x}px)` }} />
-                    {FILTERS.map((item) => (
-                      <button
-                        key={item.id}
-                        ref={(node) => {
-                          filterRefs.current[item.id] = node;
-                        }}
-                        className={`pill ${filter === item.id ? "active" : ""}`}
-                        onClick={() => setFilter(item.id)}
-                      >
-                        {item.label}
-                      </button>
+                    {FILTER_GROUPS.map((group, groupIndex) => (
+                      <Fragment key={group.id}>
+                        {groupIndex > 0 ? <span className="filter-divider" aria-hidden="true" /> : null}
+                        <div className="filter-group" role="group" aria-label={group.label}>
+                          {group.filters.map((item) => (
+                            <button
+                              key={item.id}
+                              ref={(node) => {
+                                filterRefs.current[item.id] = node;
+                              }}
+                              className={`pill ${filter === item.id ? "active" : ""}`}
+                              onClick={() => setFilter(item.id)}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </Fragment>
                     ))}
                   </div>
                 ) : null}
