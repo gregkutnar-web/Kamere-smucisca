@@ -196,15 +196,29 @@ a { color: inherit; }
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 4px 2px 8px;
+  overflow-y: hidden;
+  /* Leave room for the active filter's shadow without shifting the buttons. */
+  padding: 24px 30px 44px;
+  margin: -20px -28px -36px;
   scrollbar-width: none;
+}
+
+@media (max-width: 859.98px) {
+  .filters {
+    /* Extend to the screen edges without causing horizontal page scrolling. */
+    padding-left: 18px;
+    margin-left: -16px;
+    padding-right: 30px;
+    margin-right: -16px;
+  }
 }
 
 .filters::-webkit-scrollbar { display: none; }
 
 .pill-indicator {
   position: absolute;
-  top: 4px;
+  top: 24px;
+  left: 0;
   height: 44px;
   border-radius: 999px;
   background: var(--accent);
