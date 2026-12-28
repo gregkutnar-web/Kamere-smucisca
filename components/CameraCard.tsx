@@ -88,7 +88,7 @@ export function CameraCard({
           <p className="partner-note">Vgradnja prenosa v živo čaka na odobritev partnerja.</p>
           <div style={{ padding: "8px 6px 4px" }}>
             <a className="primary-btn" href={camera.externalUrl} target="_blank" rel="noopener noreferrer">
-              Odpri prenos v živo ↗
+              {camera.id === "soriska-live" ? "Odpri na WhatsUpCams ↗" : "Odpri prenos v živo ↗"}
             </a>
           </div>
         </>

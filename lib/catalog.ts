@@ -233,8 +233,8 @@ export const cameras: Camera[] = [
     title: "Soriška planina",
     view: "Vrh Lajnar & Slatnik",
     kind: "external",
-    source: "Uradna stran smučišča",
-    externalUrl: "https://www.soriska-planina.si/",
+    source: "Vir: WhatsUpCams",
+    externalUrl: "https://www.whatsupcams.com/en/webcams/slovenia/upper-carniola/sorica/live-webcam-sorica-ski-resort-sorska-planina-slovenia/",
   },
   {
     id: "maribor-live",
