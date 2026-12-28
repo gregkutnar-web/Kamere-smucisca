@@ -2322,9 +2322,10 @@ html[data-theme="dark"] .hero {
   inset: 0;
   opacity: 0;
   transition: opacity 1200ms ease-in-out;
+  will-change: opacity;
 }
 
-.photo-header-slide.active {
+.photo-header-slide.shown {
   opacity: 1;
 }
 
@@ -2335,15 +2336,21 @@ html[data-theme="dark"] .hero {
   object-fit: cover;
   object-position: var(--pos-mobile, center 55%);
   transform: scale(1.001);
+  backface-visibility: hidden;
+  /* The drift stays attached while a slide is covered, and is only paused,
+     so a leaving slide never snaps back to its starting zoom. */
+  animation: photo-drift 16s linear forwards;
+  animation-play-state: paused;
+  will-change: transform;
 }
 
 .photo-header-slide.active img {
-  animation: photo-drift 14s ease-out both;
+  animation-play-state: running;
 }
 
 @keyframes photo-drift {
   from { transform: scale(1.001); }
-  to { transform: scale(1.06); }
+  to { transform: scale(1.07); }
 }
 
 .photo-header-scrim {
@@ -2670,18 +2677,35 @@ html[data-theme="dark"] .hero {
   border-radius: 999px;
 }
 
-.photo-header-dot span {
+.photo-header-dot-track {
+  position: relative;
   display: block;
   width: 7px;
   height: 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.62);
+  overflow: hidden;
   transition: width 320ms cubic-bezier(0.2, 0.8, 0.2, 1), background 240ms ease;
 }
 
-.photo-header-dot.active span {
-  width: 20px;
+.photo-header-dot.active .photo-header-dot-track {
+  width: 28px;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.photo-header-dot-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: #ffffff;
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.photo-header-dot.active .photo-header-dot-fill {
+  opacity: 1;
 }
 
 html[data-theme="dark"] .photo-header-scrim {
@@ -2785,8 +2809,10 @@ html[data-theme="dark"] .photo-search-all {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .photo-header-slide img,
   .photo-header-slide.active img {
     animation: none;
+    transform: none;
   }
 }
 

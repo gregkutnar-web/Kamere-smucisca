@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { cameras, FILTERS, resortById, resorts } from "@/lib/catalog";
 import { cameraCountLabel, normalizeSearch } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
@@ -54,12 +54,25 @@ type Props = {
 };
 
 export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort, filter, onFilterChange, actions }: Props) {
-  const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [highlight, setHighlight] = useState(-1);
-  const [paused, setPaused] = useState(false);
+  // Slide stacking: every newly shown slide is lifted above the others and faded in on top,
+  // while the slides underneath stay fully opaque until they are covered. This avoids the
+  // brightness dip and the zoom snap of a symmetric crossfade.
+  const [layers, setLayers] = useState<{ order: number[]; shown: boolean[] }>(() => ({
+    order: SLIDES.map((_, index) => SLIDES.length - 1 - index),
+    shown: SLIDES.map((_, index) => index === 0),
+  }));
+  const [hiddenPaused, setHiddenPaused] = useState(false);
   const [cycle, setCycle] = useState(0);
+  const elapsedRef = useRef(0);
+  const fillRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const activeRef = useRef(0);
+
+  const active = layers.order[layers.order.length - 1];
+  activeRef.current = active;
+  const paused = hiddenPaused;
   const [narrow, setNarrow] = useState(false);
 
   useEffect(() => {
@@ -72,14 +85,71 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
   const inputRef = useRef<HTMLInputElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
+  const showSlide = useCallback((index: number) => {
+    setLayers((current) => {
+      const top = current.order[current.order.length - 1];
+      if (index === top) return current;
+      const order = [...current.order.filter((item) => item !== index), index];
+      const shown = current.shown.map((value, item) => (item === index ? true : value));
+      return { order, shown };
+    });
+  }, []);
+
+  // After the fade-in finishes, hide the covered slides underneath (invisible, so no flash).
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setLayers((current) => {
+        const top = current.order[current.order.length - 1];
+        if (current.shown.every((value, item) => value === (item === top))) return current;
+        return { ...current, shown: current.shown.map((_, item) => item === top) };
+      });
+    }, 1400);
+    return () => window.clearTimeout(id);
+  }, [layers]);
+
+  // Preload and decode every slide up front so the first switch never waits for the image.
+  useEffect(() => {
+    for (const slide of SLIDES) {
+      const img = new Image();
+      img.decoding = "async";
+      const webp = document.createElement("canvas").toDataURL("image/webp").startsWith("data:image/webp");
+      img.src = webp ? slide.webp : slide.jpg;
+      img.decode?.().catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(() => {
+    const update = () => setHiddenPaused(document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+
+  // One clock drives both the automatic advance and the progress fill in the active dot.
   useEffect(() => {
     if (paused) return;
-    const id = window.setInterval(() => {
-      if (document.hidden) return;
-      setActive((value) => (value + 1) % SLIDES.length);
-    }, INTERVAL_MS);
-    return () => window.clearInterval(id);
-  }, [paused, cycle]);
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      elapsedRef.current += now - last;
+      last = now;
+      if (elapsedRef.current >= INTERVAL_MS) {
+        elapsedRef.current = 0;
+        showSlide((activeRef.current + 1) % SLIDES.length);
+      }
+      const fill = fillRefs.current[activeRef.current];
+      if (fill) fill.style.transform = "scaleX(" + Math.min(1, elapsedRef.current / INTERVAL_MS).toFixed(4) + ")";
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [paused, cycle, showSlide]);
+
+  // Reset the fills of inactive dots.
+  useEffect(() => {
+    fillRefs.current.forEach((fill, index) => {
+      if (fill && index !== active) fill.style.transform = "scaleX(0)";
+    });
+  }, [active]);
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -134,7 +204,10 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
   const showSuggestions = showDropdown && needle.length === 0;
 
   function choose(index: number) {
-    setActive(index);
+    elapsedRef.current = 0;
+    const fill = fillRefs.current[index];
+    if (fill) fill.style.transform = "scaleX(0)";
+    showSlide(index);
     setCycle((value) => value + 1);
   }
 
@@ -192,14 +265,17 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
     <section
       className="photo-header"
       aria-label="Smučišča — uvod"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
     >
       <div className="photo-header-media" aria-hidden="true">
         {SLIDES.map((slide, index) => (
           <picture
             key={slide.webp}
-            className={"photo-header-slide " + (index === active ? "active" : "")}
+            className={
+              "photo-header-slide " +
+              (layers.shown[index] ? "shown " : "") +
+              (index === active ? "active" : "")
+            }
+            style={{ zIndex: layers.order.indexOf(index) }}
           >
             <source srcSet={slide.webp} type="image/webp" />
             <img
@@ -207,9 +283,9 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
               alt=""
               width={2000}
               height={1333}
-              decoding={index === 0 ? "sync" : "async"}
-              loading={index === 0 ? "eager" : "lazy"}
-              fetchPriority={index === 0 ? "high" : "low"}
+              decoding="async"
+              loading="eager"
+              fetchPriority={index === 0 ? "high" : "auto"}
               style={{
                 ["--pos" as string]: slide.position,
                 ["--pos-mobile" as string]: slide.mobilePosition,
@@ -391,7 +467,11 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
         </div>
       </div>
 
-      <div className={"photo-header-dots" + (showDropdown ? " hidden" : "")} role="tablist" aria-label="Izberi fotografijo v ozadju">
+      <div
+        className={"photo-header-dots" + (showDropdown ? " hidden" : "")}
+        role="tablist"
+        aria-label="Izberi fotografijo v ozadju"
+      >
         {SLIDES.map((slide, index) => (
           <button
             key={slide.webp}
@@ -402,7 +482,14 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
             className={"photo-header-dot " + (index === active ? "active" : "")}
             onClick={() => choose(index)}
           >
-            <span />
+            <span className="photo-header-dot-track">
+              <span
+                className="photo-header-dot-fill"
+                ref={(node) => {
+                  fillRefs.current[index] = node;
+                }}
+              />
+            </span>
           </button>
         ))}
       </div>
