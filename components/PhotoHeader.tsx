@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { cameras, resortById, resorts } from "@/lib/catalog";
+import { cameras, FILTERS, resortById, resorts } from "@/lib/catalog";
 import { cameraCountLabel, normalizeSearch } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
+import type { FilterId } from "@/lib/types";
 import { IconArrowRight, IconClose, IconSearch } from "./icons";
 
 type Slide = {
@@ -29,19 +30,30 @@ const SLIDES: Slide[] = [
     position: "center 52%",
     mobilePosition: "55% 50%",
   },
+  {
+    webp: "/images/hero-3.webp",
+    jpg: "/images/hero-3.jpg",
+    alt: "Sedežnica na Voglu ob sončnem zahodu s pogledom na Triglav in Julijske Alpe",
+    position: "center 58%",
+    mobilePosition: "50% 56%",
+  },
 ];
 
 const INTERVAL_MS = 6500;
+
+const POPULAR_RESORT_IDS = ["krvavec", "vogel", "rogla", "kranjska-gora", "kanin", "soriska-planina"] as const;
 
 type Props = {
   query: string;
   onQueryChange: (value: string) => void;
   onSubmitSearch: () => void;
   onOpenResort: (slug: string) => void;
+  filter: FilterId;
+  onFilterChange: (filter: FilterId) => void;
   actions: ReactNode;
 };
 
-export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort, actions }: Props) {
+export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort, filter, onFilterChange, actions }: Props) {
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -87,10 +99,10 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
     if (!needle) return [];
     return resorts
       .map((resort) => {
-        const resortHit = normalizeSearch(`${resort.name} ${resort.regionLabel} ${resort.id.replace(/-/g, " ")}`).includes(needle);
+        const resortHit = normalizeSearch(resort.name + " " + resort.regionLabel + " " + resort.id.replace(/-/g, " ")).includes(needle);
         const resortCameras = cameras.filter((camera) => camera.resortId === resort.id);
         const cameraHits = resortCameras.filter((camera) =>
-          normalizeSearch(`${camera.title} ${camera.view} ${camera.source}`).includes(needle),
+          normalizeSearch(camera.title + " " + camera.view + " " + camera.source).includes(needle),
         );
         const count = resortHit ? resortCameras.length : cameraHits.length;
         return { resort, count, hit: resortHit || cameraHits.length > 0 };
@@ -99,43 +111,66 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
       .slice(0, 6);
   }, [needle]);
 
+  const matchingFilters = useMemo(() => {
+    if (!needle) return [];
+    return FILTERS.filter((item) => item.id !== "all" && normalizeSearch(item.label).includes(needle));
+  }, [needle]);
+
   const matchingCameras = useMemo(() => {
     if (!needle) return 0;
     return cameras.filter((camera) => {
       const resort = resortById[camera.resortId];
       if (!resort) return false;
-      return normalizeSearch(`${camera.title} ${camera.view} ${resort.name} ${resort.regionLabel} ${camera.source}`).includes(needle);
+      return normalizeSearch(camera.title + " " + camera.view + " " + resort.name + " " + resort.regionLabel + " " + camera.source).includes(needle);
     }).length;
   }, [needle]);
 
-  const showDropdown = focused && !dismissed && needle.length > 0;
+  const popularResorts = useMemo(
+    () => POPULAR_RESORT_IDS.map((id) => resortById[id]).filter((resort) => Boolean(resort)),
+    [],
+  );
+
+  const showDropdown = focused && !dismissed;
+  const showSuggestions = showDropdown && needle.length === 0;
 
   function choose(index: number) {
     setActive(index);
     setCycle((value) => value + 1);
   }
 
+  function closeDropdown() {
+    setDismissed(true);
+    setHighlight(-1);
+  }
+
+  function applyFilter(next: FilterId) {
+    onFilterChange(next);
+    if (query) onQueryChange("");
+    closeDropdown();
+    inputRef.current?.blur();
+    window.setTimeout(() => onSubmitSearch(), 40);
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (highlight >= 0 && results[highlight]) {
+    if (needle && highlight >= 0 && results[highlight]) {
       const slug = results[highlight].resort.id;
       setFocused(false);
       onOpenResort(slug);
       return;
     }
-    setDismissed(true);
-    setHighlight(-1);
+    closeDropdown();
     inputRef.current?.blur();
     onSubmitSearch();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
-      setDismissed(true);
-      setHighlight(-1);
+      closeDropdown();
+      inputRef.current?.blur();
       return;
     }
-    if (!showDropdown || results.length === 0) return;
+    if (!showDropdown || !needle || results.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setHighlight((value) => (value + 1) % results.length);
@@ -164,7 +199,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
         {SLIDES.map((slide, index) => (
           <picture
             key={slide.webp}
-            className={`photo-header-slide ${index === active ? "active" : ""}`}
+            className={"photo-header-slide " + (index === active ? "active" : "")}
           >
             <source srcSet={slide.webp} type="image/webp" />
             <img
@@ -204,7 +239,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
           <p className="photo-header-subtitle">Poiščite smučišče in preverite trenutne slike s kamer.</p>
 
           <div className="photo-search-wrap" ref={wrapRef}>
-            <form className={`photo-search ${focused ? "focused" : ""}`} role="search" onSubmit={handleSubmit}>
+            <form className={"photo-search " + (focused ? "focused" : "")} role="search" onSubmit={handleSubmit}>
               <span className="photo-search-icon" aria-hidden="true">
                 <IconSearch />
               </span>
@@ -218,6 +253,10 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                   setHighlight(-1);
                 }}
                 onFocus={() => {
+                  setFocused(true);
+                  setDismissed(false);
+                }}
+                onClick={() => {
                   setFocused(true);
                   setDismissed(false);
                 }}
@@ -238,6 +277,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                   onClick={() => {
                     onQueryChange("");
                     setHighlight(-1);
+                    setDismissed(false);
                     inputRef.current?.focus();
                   }}
                 >
@@ -246,8 +286,71 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
               ) : null}
             </form>
 
-            {showDropdown ? (
+            {showSuggestions ? (
+              <div
+                className="photo-search-dropdown photo-search-suggest"
+                id="photo-search-results"
+                aria-label="Hitri filtri in priljubljena smučišča"
+                onMouseDown={(event) => {
+                  // Keep focus in the input while tapping chips.
+                  if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault();
+                }}
+              >
+                <p className="photo-search-group-label" id="photo-search-filters-label">Hitri filtri</p>
+                <div className="photo-search-chips" role="group" aria-labelledby="photo-search-filters-label">
+                  {FILTERS.map((item) => {
+                    const isActive = filter === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={"photo-search-chip" + (isActive ? " active" : "")}
+                        aria-pressed={isActive}
+                        onClick={() => applyFilter(item.id)}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {popularResorts.length > 0 ? (
+                  <>
+                    <p className="photo-search-group-label" id="photo-search-popular-label">Priljubljena smučišča</p>
+                    <div className="photo-search-chips" role="group" aria-labelledby="photo-search-popular-label">
+                      {popularResorts.map((resort) => (
+                        <a
+                          key={resort.id}
+                          href={resortUrl(resort.id)}
+                          className="photo-search-chip photo-search-chip-resort"
+                          onClick={(event) => handleResortClick(event, resort.id)}
+                        >
+                          {resort.name}
+                        </a>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+
+            {showDropdown && needle ? (
               <div className="photo-search-dropdown" id="photo-search-results" role="listbox" aria-label="Zadetki iskanja">
+                {matchingFilters.length > 0 ? (
+                  <div className="photo-search-chips photo-search-chips-inline" role="group" aria-label="Ujemajoči se filtri">
+                    {matchingFilters.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={"photo-search-chip" + (filter === item.id ? " active" : "")}
+                        aria-pressed={filter === item.id}
+                        onClick={() => applyFilter(item.id)}
+                      >
+                        Filter: {item.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 {results.length > 0 ? (
                   results.map((item, index) => (
                     <a
@@ -255,7 +358,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                       role="option"
                       aria-selected={index === highlight}
                       href={resortUrl(item.resort.id)}
-                      className={`photo-search-result ${index === highlight ? "highlight" : ""}`}
+                      className={"photo-search-result " + (index === highlight ? "highlight" : "")}
                       onMouseEnter={() => setHighlight(index)}
                       onClick={(event) => handleResortClick(event, item.resort.id)}
                     >
@@ -267,20 +370,19 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                       <IconArrowRight />
                     </a>
                   ))
-                ) : (
+                ) : matchingFilters.length === 0 ? (
                   <p className="photo-search-empty">Ni smučišča s tem imenom.</p>
-                )}
+                ) : null}
                 <button
                   type="button"
                   className="photo-search-all"
                   onClick={() => {
-                    setDismissed(true);
-                    setHighlight(-1);
+                    closeDropdown();
                     onSubmitSearch();
                   }}
                 >
                   {matchingCameras > 0
-                    ? `Prikaži ${cameraCountLabel(matchingCameras)} v seznamu spodaj`
+                    ? "Prikaži " + cameraCountLabel(matchingCameras) + " v seznamu spodaj"
                     : "Prikaži seznam kamer spodaj"}
                 </button>
               </div>
@@ -296,8 +398,8 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
             type="button"
             role="tab"
             aria-selected={index === active}
-            aria-label={`Fotografija ${index + 1} od ${SLIDES.length}`}
-            className={`photo-header-dot ${index === active ? "active" : ""}`}
+            aria-label={"Fotografija " + (index + 1) + " od " + SLIDES.length}
+            className={"photo-header-dot " + (index === active ? "active" : "")}
             onClick={() => choose(index)}
           >
             <span />

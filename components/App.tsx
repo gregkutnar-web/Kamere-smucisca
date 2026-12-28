@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { cameras, FILTERS, resortById, resorts } from "@/lib/catalog";
 import { readFavorites, writeFavorites } from "@/lib/favorites";
-import { normalizeSearch } from "@/lib/format";
+import { normalizeSearch, refreshedLabel } from "@/lib/format";
 import { parseResortSlug, resortUrl } from "@/lib/resorts";
 import { readTheme, writeTheme, type Theme } from "@/lib/theme";
 import type { Camera, CameraStatus, FilterId } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
 import { HeaderBanner } from "./HeaderBanner";
-import { HeroSection } from "./HeroSection";
-import { IconCamera, IconHeart, IconMap, IconMoon, IconRefresh, IconSearch, IconSun } from "./icons";
+import { IconCamera, IconHeart, IconMap, IconMoon, IconMountain, IconRefresh, IconSearch, IconSun } from "./icons";
 import { MapView } from "./MapView";
 import { PhotoHeader } from "./PhotoHeader";
 import { ResortPage } from "./ResortPage";
@@ -198,7 +197,23 @@ export function App() {
   }
 
   const showPhotoHeader = !activeResortSlug && tab === "kamere";
-  const showHero = showPhotoHeader && query.trim().length === 0;
+
+  const liveCount = useMemo(() => {
+    return cameras.filter((camera) => {
+      if (camera.kind === "external") return false;
+      const st = statuses[camera.id];
+      return st ? st.available : true;
+    }).length;
+  }, [statuses]);
+
+  const latestCapture = useMemo(() => {
+    let latest: string | null = null;
+    for (const st of Object.values(statuses)) {
+      if (!st.capturedAt) continue;
+      if (!latest || Date.parse(st.capturedAt) > Date.parse(latest)) latest = st.capturedAt;
+    }
+    return latest;
+  }, [statuses]);
 
   function scrollToCameras() {
     const node = gridAnchorRef.current;
@@ -223,6 +238,8 @@ export function App() {
           onQueryChange={setQuery}
           onSubmitSearch={scrollToCameras}
           onOpenResort={navigateToResort}
+          filter={filter}
+          onFilterChange={setFilter}
           actions={
             <>
               <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
@@ -276,64 +293,23 @@ export function App() {
           <>
             <HeaderBanner />
 
-            {showHero ? (
-              <>
-                {showPhotoHeader ? null : (
-                <header className="hero-utility-bar">
-                  <div className="hero-brand-lockup">
-                    <span className="hero-brand-dot" aria-hidden="true">S</span>
-                    <span className="hero-brand-name">Kamere smučišč</span>
-                    <span className="hero-brand-region">Slovenija</span>
-                  </div>
-                  <div className="topbar-actions">
-                    <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
-                      <IconRefresh />
-                    </button>
-                    <button
-                      className="theme-toggle"
-                      onClick={toggleTheme}
-                      aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
-                    >
-                      {theme === "light" ? <IconMoon /> : <IconSun />}
-                    </button>
-                  </div>
-                </header>
-                )}
-
-                <HeroSection
-                  statuses={statuses}
-                  refreshToken={refreshToken}
-                  favoritesCount={favorites.length}
-                  onOpenCamera={setOpenCamera}
-                  onOpenResort={navigateToResort}
-                  onOpenMap={() => setTab("zemljevid")}
-                  onOpenFavorites={() => setTab("priljubljene")}
-                />
-
-                <section className="home-directory" aria-label="Podstrani slovenskih smučišč">
-                  <div className="home-directory-head">
-                    <span className="home-directory-label">Podstrani smučišč</span>
-                    <span className="home-directory-hint">Vreme, kamere in lokalna ponudba</span>
-                  </div>
-                  <div className="resort-directory-strip">
-                    {resorts.map((resort) => (
-                      <a
-                        key={resort.id}
-                        href={resortUrl(resort.id)}
-                        className="resort-dir-pill"
-                        onClick={(event) => {
-                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                          event.preventDefault();
-                          navigateToResort(resort.id);
-                        }}
-                      >
-                        <span>{resort.name}</span>
-                        <span className="resort-dir-region">{resort.regionLabel}</span>
-                      </a>
-                    ))}
-                  </div>
-                </section>
-              </>
+            {showPhotoHeader ? (
+              <section className="live-stats-strip" aria-label="Trenutno stanje kamer">
+                <span className="live-stat">
+                  <span className="live-stat-dot" aria-hidden="true" />
+                  <strong>{liveCount}</strong>&nbsp;{liveCount === 1 ? "kamera" : liveCount === 2 ? "kameri" : liveCount === 3 || liveCount === 4 ? "kamere" : "kamer"} v živo
+                </span>
+                <span className="live-stat-sep" aria-hidden="true" />
+                <span className="live-stat">
+                  <IconMountain />
+                  <strong>{resorts.length}</strong>&nbsp;{resorts.length === 1 ? "smučišče" : resorts.length === 2 ? "smučišči" : resorts.length === 3 || resorts.length === 4 ? "smučišča" : "smučišč"}
+                </span>
+                <span className="live-stat-sep" aria-hidden="true" />
+                <span className="live-stat live-stat-refresh">
+                  <IconRefresh />
+                  {refreshedLabel(latestCapture, now)}
+                </span>
+              </section>
             ) : showPhotoHeader ? null : (
               <header className="topbar">
                 <div>
