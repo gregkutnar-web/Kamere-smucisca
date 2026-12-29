@@ -131,7 +131,14 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
               />
             ) : (
               <button className="live-poster" onClick={() => setPlayLive(true)} aria-label="Predvajaj prenos v živo">
-                <img src={`https://i.ytimg.com/vi/${camera.youtubeId}/hqdefault.jpg`} alt="" />
+                <img
+                  src={`https://i.ytimg.com/vi/${camera.youtubeId}/maxresdefault.jpg`}
+                  alt=""
+                  onError={(event) => {
+                    const img = event.currentTarget;
+                    if (!img.src.includes("mqdefault")) img.src = `https://i.ytimg.com/vi/${camera.youtubeId}/mqdefault.jpg`;
+                  }}
+                />
                 <span className="live-play">Predvajaj v živo</span>
               </button>
             )

@@ -47,8 +47,12 @@ export function CameraCard({
         {camera.kind === "youtube" && camera.youtubeId ? (
           <img
             className="ready"
-            src={`https://i.ytimg.com/vi/${camera.youtubeId}/hqdefault.jpg`}
+            src={`https://i.ytimg.com/vi/${camera.youtubeId}/maxresdefault.jpg`}
             alt={`${camera.title}, ${camera.view}`}
+            onError={(event) => {
+              const img = event.currentTarget;
+              if (!img.src.includes("mqdefault")) img.src = `https://i.ytimg.com/vi/${camera.youtubeId}/mqdefault.jpg`;
+            }}
           />
         ) : null}
         {camera.kind === "hls" && camera.posterUrl ? (
