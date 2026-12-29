@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { resortById, resorts } from "@/lib/catalog";
 import { resortUrl } from "@/lib/resorts";
+import { normalizeSearch } from "@/lib/format";
 import { IconArrowRight, IconClose, IconSnowflake, IconSocial, IconSun } from "./icons";
 
 function Svg({ children, size = 20, fill = "none" }: { children: ReactNode; size?: number; fill?: string }) {
@@ -232,31 +234,235 @@ function DigestPreview({ resortIds, onClose }: { resortIds: string[]; onClose: (
   );
 }
 
+const IconSearch = () => <Svg size={17}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></Svg>;
+const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function selectedCountLabel(n: number) {
+  if (n === 0) return "Ni izbranih smučišč";
+  if (n === 1) return "1 izbrano";
+  if (n === 2) return "2 izbrani";
+  if (n === 3 || n === 4) return n + " izbrana";
+  return n + " izbranih";
+}
+
 function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [mobile, setMobile] = useState(false);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listId = "al-resorts-list";
+  const uid = "alr";
+
+  const needle = normalizeSearch(query.trim());
+  const groups = REGION_GROUPS.map((g) => ({ ...g, list: resorts.filter((r) => r.region === g.id && (!needle || normalizeSearch(r.name).includes(needle))) })).filter((g) => g.list.length);
+  const flat = groups.flatMap((g) => g.list);
+
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...resorts.filter((r) => value.includes(r.id) || r.id === id).map((r) => r.id)]);
+
+  const close = (focusField = true) => {
+    if (!open) return;
+    setClosing(true);
+    window.setTimeout(() => { setOpen(false); setClosing(false); setQuery(""); }, reduced() ? 0 : 180);
+    if (focusField) fieldRef.current?.focus();
+  };
+  const openIt = () => { if (open) return; setOpen(true); setActive(0); };
+
+  // Mobilni pogled: spodnji list namesto pojavnega okna.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 719px)");
+    const upd = () => setMobile(mq.matches);
+    upd();
+    mq.addEventListener("change", upd);
+    return () => mq.removeEventListener("change", upd);
+  }, []);
+
+  // Položaj pojavnega okna glede na polje (fixed, zato ga modal ne odreže).
+  useEffect(() => {
+    if (!open || mobile) return;
+    const place = () => {
+      const el = fieldRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const width = Math.max(r.width, Math.min(340, window.innerWidth - 24));
+      const left = Math.min(Math.max(12, r.left), window.innerWidth - width - 12);
+      if (below >= 260 || below >= above) setPos({ left, width, top: r.bottom + 6, maxHeight: Math.max(200, Math.min(380, below)) });
+      else setPos({ left, width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.max(200, Math.min(380, above)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open, mobile]);
+
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => searchRef.current?.focus({ preventScroll: true }), 30);
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (popRef.current?.contains(target) || fieldRef.current?.contains(target)) return;
+      close(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => { window.clearTimeout(t); document.removeEventListener("pointerdown", onDown, true); };
+  }, [open]);
+
+  useEffect(() => {
+    if (active >= flat.length) setActive(Math.max(0, flat.length - 1));
+  }, [flat.length, active]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = popRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    el?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (e.key === "Escape") {
+      if (open) { e.preventDefault(); e.stopPropagation(); close(); }
+      return;
+    }
+    if (!open) {
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); }
+      return;
+    }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(flat.length - 1, i + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === "Home" && e.target !== searchRef.current) { e.preventDefault(); setActive(0); }
+    else if (e.key === "End" && e.target !== searchRef.current) { e.preventDefault(); setActive(flat.length - 1); }
+    else if (e.key === "Enter" || (e.key === " " && e.target !== searchRef.current)) {
+      e.preventDefault();
+      const r = flat[active];
+      if (r) toggle(r.id);
+    } else if (e.key === "Tab") {
+      close(false);
+    }
+  };
+
+  const selected = resorts.filter((r) => value.includes(r.id));
+  const shown = selected.length > 3 ? selected.slice(0, 2) : selected;
+  const more = selected.length - shown.length;
+  const countLabel = selectedCountLabel(value.length);
+
+  const panel = open ? createPortal(
+    <div className={"al-dd-layer" + (mobile ? " mobile" : "") + (closing ? " closing" : "")}>
+      {mobile ? <div className="al-dd-scrim" onClick={() => close()} aria-hidden="true" /> : null}
+      <div
+        ref={popRef}
+        className={"al-dd-pop" + (mobile ? " sheet" : "")}
+        style={!mobile && pos ? { left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight } : undefined}
+        role={mobile ? "dialog" : undefined}
+        aria-modal={mobile ? true : undefined}
+        aria-label="Izbor smučišč"
+        onKeyDown={onKey}
+      >
+        {mobile ? <span className="al-dd-grab" aria-hidden="true" /> : null}
+        <div className="al-dd-head">
+          <label className="al-dd-search">
+            <IconSearch />
+            <input
+              ref={searchRef}
+              type="text"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={flat[active] ? uid + "-" + flat[active].id : undefined}
+              placeholder="Išči smučišče"
+              aria-label="Išči smučišče"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setActive(0); }}
+            />
+            {query ? <button type="button" className="al-dd-clear" aria-label="Počisti iskanje" onClick={() => { setQuery(""); searchRef.current?.focus(); }}><IconClose /></button> : null}
+          </label>
+          {mobile ? <button type="button" className="al-dd-done" onClick={() => close()}>Končano</button> : null}
+        </div>
+        <div className="al-dd-list" id={listId} role="listbox" aria-multiselectable="true" aria-label="Smučišča">
+          {groups.length === 0 ? <p className="al-dd-empty">Ni zadetkov za »{query}«.</p> : null}
+          {groups.map((g) => {
+            const all = resorts.filter((r) => r.region === g.id);
+            const allOn = all.every((r) => value.includes(r.id));
+            return (
+              <div key={g.id} role="group" aria-label={g.label} className="al-dd-group">
+                <div className="al-dd-region">
+                  <span>{g.label}</span>
+                  <button type="button" tabIndex={-1} className="al-dd-all" onClick={() => {
+                    const ids = new Set(value);
+                    if (allOn) all.forEach((r) => ids.delete(r.id)); else all.forEach((r) => ids.add(r.id));
+                    onChange(resorts.filter((r) => ids.has(r.id)).map((r) => r.id));
+                  }}>{allOn ? "Počisti" : "Izberi vse"}</button>
+                </div>
+                {g.list.map((r) => {
+                  const on = value.includes(r.id);
+                  const idx = flat.indexOf(r);
+                  return (
+                    <div
+                      key={r.id}
+                      id={uid + "-" + r.id}
+                      role="option"
+                      aria-selected={on}
+                      data-resort-option={r.id}
+                      data-active={idx === active ? "true" : undefined}
+                      className={"al-dd-opt" + (on ? " on" : "") + (idx === active ? " active" : "")}
+                      onPointerMove={() => { if (idx !== active) setActive(idx); }}
+                      onClick={() => toggle(r.id)}
+                    >
+                      <span className="al-dd-box">{on ? <IconCheck size={13} /> : null}</span>
+                      <span className="al-dd-name">{r.name}</span>
+                      <span className="al-dd-sub">{r.regionLabel !== g.label ? r.regionLabel : ""}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+        <div className="al-dd-foot">
+          <span aria-live="polite">{countLabel}</span>
+          {value.length ? <button type="button" className="al-dd-all" onClick={() => onChange([])}>Počisti izbor</button> : null}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
   return (
     <div className="al-resorts">
-      <p className="al-resorts-label">Smučišča v jutranjem obvestilu <span>({value.length})</span></p>
-      {REGION_GROUPS.map((g) => {
-        const list = resorts.filter((r) => r.region === g.id);
-        if (!list.length) return null;
-        return (
-          <div key={g.id} className="al-resorts-group" role="group" aria-label={g.label}>
-            <p className="al-resorts-region">{g.label}</p>
-            <div className="al-chips">
-              {list.map((r) => {
-                const on = value.includes(r.id);
-                return (
-                  <button key={r.id} type="button" role="checkbox" aria-checked={on} data-resort-chip={r.id} className={"al-chip" + (on ? " on" : "")} onClick={() => toggle(r.id)}>
-                    {on ? <IconCheck size={13} /> : null}{r.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
+      <p className="al-resorts-label" id="al-resorts-label">Smučišča v jutranjem obvestilu</p>
+      <div
+        ref={fieldRef}
+        className={"al-dd-field" + (open ? " open" : "")}
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-labelledby="al-resorts-label"
+        tabIndex={0}
+        data-resort-dropdown
+        onClick={() => (open ? close() : openIt())}
+        onKeyDown={(e) => { if (e.target === fieldRef.current) onKey(e); }}
+      >
+        <div className="al-dd-tags">
+          {selected.length === 0 ? <span className="al-dd-placeholder">Izberi smučišča</span> : null}
+          {shown.map((r) => (
+            <span key={r.id} className="al-dd-tag">
+              {r.name}
+              <button type="button" className="al-dd-x" aria-label={"Odstrani " + r.name} onClick={(e) => { e.stopPropagation(); onChange(value.filter((x) => x !== r.id)); }} onKeyDown={(e) => e.stopPropagation()}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+              </button>
+            </span>
+          ))}
+          {more > 0 ? <span className="al-dd-tag more">+{more}</span> : null}
+        </div>
+        <span className={"al-dd-chev" + (open ? " up" : "")} aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+      </div>
       {value.length === 0 ? <p className="al-error" role="alert">Izberite vsaj eno smučišče.</p> : null}
+      {panel}
     </div>
   );
 }
