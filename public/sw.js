@@ -1,5 +1,5 @@
-const CACHE = "smucisca-shell-v1";
-const SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
+const CACHE = "smucisca-shell-v2";
+const SHELL = ["/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,16 +14,17 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET") return;
-  if (url.pathname.startsWith("/api/")) return;
   if (url.origin !== self.location.origin) return;
+  // Strani, API in vse ostalo gre vedno na strežnik, da zaklep z geslom vedno velja.
+  if (event.request.mode === "navigate" || url.pathname.startsWith("/api/") || !url.pathname.startsWith("/assets/")) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
+    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+      if (response.ok) {
         const copy = response.clone();
         caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => undefined);
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/"))),
+      }
+      return response;
+    })),
   );
 });

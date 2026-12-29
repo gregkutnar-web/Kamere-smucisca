@@ -8,6 +8,15 @@ import { parseResortSlug, type ResortWeather } from "../lib/resorts.ts";
 import { jpegSources } from "../lib/sources.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
 import type { CameraStatus } from "../lib/types.ts";
+import {
+  checkPassword,
+  createSessionToken,
+  isAuthenticated,
+  loginPage,
+  passwordConfigured,
+  safeNextPath,
+  sessionCookie,
+} from "./auth.ts";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 3000);
@@ -273,7 +282,7 @@ async function serveStatic(res: ServerResponse, urlPath: string) {
         const hashed = filePath.includes(`${path.sep}assets${path.sep}`);
         send(res, 200, body, {
           "Content-Type": MIME[ext] || "application/octet-stream",
-          "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
+          "Cache-Control": hashed ? "private, max-age=31536000, immutable" : "private, no-cache",
         });
         return;
       } catch {
@@ -287,18 +296,131 @@ async function serveStatic(res: ServerResponse, urlPath: string) {
     const html = injectResortMeta(rawHtml, urlPath);
     send(res, 200, html, {
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-cache",
+      "Cache-Control": "private, no-cache",
     });
   } catch {
     send(res, 503, "Aplikacija še ni zgrajena.");
   }
 }
 
+const ROBOTS_TXT = "User-agent: *\nDisallow: /\n";
+const LOGIN_ASSETS = new Set(["/icon.svg", "/apple-touch-icon.png"]);
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+
+function loginBlocked(key: string): boolean {
+  const entry = loginAttempts.get(key);
+  if (!entry) return false;
+  if (entry.resetAt < Date.now()) {
+    loginAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= LOGIN_MAX_FAILURES;
+}
+
+function noteLoginFailure(key: string) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || entry.resetAt < now) loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  else entry.count += 1;
+}
+
+function sendLogin(res: ServerResponse, status: number, next: string, error?: string) {
+  const html = loginPage({ next, error, status: passwordConfigured() ? undefined : "unconfigured" });
+  send(res, status, html, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+}
+
+function readBody(req: IncomingMessage, limit = 4096): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("Telo zahteve je preveliko"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+async function handleLogin(req: IncomingMessage, res: ServerResponse) {
+  const key = clientKey(headersFrom(req));
+  let next = "/";
+  try {
+    const body = await readBody(req);
+    const params = new URLSearchParams(body);
+    next = safeNextPath(params.get("next"));
+    if (loginBlocked(key)) {
+      sendLogin(res, 429, next, "Preveč napačnih poskusov. Poskusi znova čez nekaj minut.");
+      return;
+    }
+    const candidate = params.get("geslo") ?? "";
+    if (!checkPassword(candidate)) {
+      noteLoginFailure(key);
+      sendLogin(res, 401, next, "Napačno geslo. Poskusi znova.");
+      return;
+    }
+    loginAttempts.delete(key);
+    res.writeHead(303, {
+      Location: next,
+      "Set-Cookie": sessionCookie(req, createSessionToken()),
+      "Cache-Control": "no-store",
+    });
+    res.end();
+  } catch {
+    sendLogin(res, 400, next, "Prijava ni uspela. Poskusi znova.");
+  }
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+
+    if (url.pathname === "/prijava") {
+      if (req.method === "POST") {
+        await handleLogin(req, res);
+        return;
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        send(res, 405, "Method not allowed");
+        return;
+      }
+      if (isAuthenticated(req)) {
+        res.writeHead(303, { Location: safeNextPath(url.searchParams.get("next")), "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      sendLogin(res, 200, safeNextPath(url.searchParams.get("next")));
+      return;
+    }
+
     if (req.method !== "GET" && req.method !== "HEAD") {
       send(res, 405, "Method not allowed");
+      return;
+    }
+
+    if (url.pathname === "/robots.txt") {
+      send(res, 200, ROBOTS_TXT, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" });
+      return;
+    }
+
+    if (!isAuthenticated(req) && !LOGIN_ASSETS.has(url.pathname) && url.pathname !== "/health" && url.pathname !== "/api/health") {
+      if (url.pathname.startsWith("/api/")) {
+        sendJson(res, 401, { error: "Potrebna je prijava" });
+        return;
+      }
+      const next = safeNextPath(url.pathname + url.search);
+      sendLogin(res, 401, next);
       return;
     }
 
