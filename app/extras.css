@@ -130,7 +130,7 @@
 .al-daily-extra .al-seg{margin:0}
 .al-seg.al-times{grid-template-columns:repeat(7,minmax(0,1fr))}
 .al-seg.al-times button{padding:0 2px;font-size:.75rem}
-.al-preview-btn{align-self:flex-start;min-height:40px}
+.al-preview-btn{align-self:flex-start;min-height:40px;background:var(--accent-soft);color:var(--accent-ink);border-color:transparent;box-shadow:none}
 .al-preview-backdrop{z-index:120}
 .al-preview{width:min(640px,100%)}
 .al-preview-tabs{grid-template-columns:1fr 1fr;margin:0 0 1rem}
