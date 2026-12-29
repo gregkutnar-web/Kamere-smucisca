@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cropFor, cropStyle } from "@/lib/crop";
 
 type Props = {
   cameraId: string;
@@ -15,6 +16,7 @@ export function LiveImage({ cameraId, alt, refreshToken, className, onStatus }: 
   const [pendingSrc, setPendingSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
+  const [size, setSize] = useState<[number, number]>([0, 0]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,16 +71,26 @@ export function LiveImage({ cameraId, alt, refreshToken, className, onStatus }: 
     );
   }
 
+  const crop = cropStyle(cropFor(cameraId, size[0], size[1]));
+
   return (
     <>
       {!loadedOnce && !failed ? <div className="skeleton" aria-hidden="true" /> : null}
-      {visibleSrc ? <img className={`${className ?? ""} ready`} src={visibleSrc} alt={alt} /> : null}
+      {visibleSrc ? (
+        <img
+          className={`${className ?? ""} ready${crop ? " cropped" : ""}`}
+          style={crop}
+          src={visibleSrc}
+          alt={alt}
+        />
+      ) : null}
       {pendingSrc ? (
         <img
           src={pendingSrc}
           alt=""
           hidden
-          onLoad={() => {
+          onLoad={(event) => {
+            setSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight]);
             setVisibleSrc(pendingSrc);
             setPendingSrc(null);
             setLoadedOnce(true);

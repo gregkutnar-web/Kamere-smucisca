@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { resortById } from "@/lib/catalog";
+import { cropFor, cropStyle } from "@/lib/crop";
 import { refreshedLabel } from "@/lib/format";
 import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { IconClose, IconHeart, IconRefresh } from "./icons";
@@ -26,6 +27,7 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
   const [drag, setDrag] = useState(0);
   const [playLive, setPlayLive] = useState(false);
   const resort = resortById[camera.resortId];
+  const crop = cropStyle(cropFor(camera.id));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -112,10 +114,10 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
           ) : null}
           {camera.kind === "hls" && camera.hlsUrl ? (
             playLive ? (
-              <HlsPlayer src={camera.hlsUrl} poster={camera.posterUrl} title={`${camera.title} ${camera.view}`} />
+              <HlsPlayer src={camera.hlsUrl} poster={camera.posterUrl} crop={crop} title={`${camera.title} ${camera.view}`} />
             ) : (
               <button className="live-poster" onClick={() => setPlayLive(true)} aria-label="Predvajaj prenos v živo">
-                {camera.posterUrl ? <img src={camera.posterUrl} alt="" /> : null}
+                {camera.posterUrl ? <img className={crop ? "cropped" : undefined} style={crop} src={camera.posterUrl} alt="" /> : null}
                 <span className="live-play">Predvajaj v živo</span>
               </button>
             )

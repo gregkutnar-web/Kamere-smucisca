@@ -3131,3 +3131,22 @@ html[data-theme="dark"] .live-stat-sep {
   transform: translate(-50%, -50%);
   border: 0;
 }
+
+/* ── Obrez robov, ki so vrisani v samo sliko kamere (lib/crop.ts) ── */
+@supports (container-type: size) {
+  .media:has(> .cropped) {
+    container-type: size;
+  }
+
+  .media .cropped,
+  .viewer-stage .cropped,
+  .viewer-stage video.hls-video.cropped {
+    position: absolute;
+    left: var(--crop-x);
+    top: var(--crop-y);
+    width: var(--crop-w);
+    height: var(--crop-h);
+    max-width: none;
+    max-height: none;
+  }
+}

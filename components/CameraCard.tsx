@@ -1,6 +1,7 @@
 "use client";
 
 import { resortById } from "@/lib/catalog";
+import { cropFor, cropStyle } from "@/lib/crop";
 import { refreshedLabel } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
 import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
@@ -29,6 +30,7 @@ export function CameraCard({
   onOpenResort,
 }: Props) {
   const resort = resortById[camera.resortId];
+  const crop = cropStyle(cropFor(camera.id));
   const unavailable = camera.kind === "jpeg" && status?.available === false;
 
   return (
@@ -57,7 +59,8 @@ export function CameraCard({
         ) : null}
         {camera.kind === "hls" && camera.posterUrl ? (
           <img
-            className="ready"
+            className={crop ? "ready cropped" : "ready"}
+            style={crop}
             src={camera.posterUrl}
             alt={`${camera.title}, ${camera.view}`}
             loading="lazy"
