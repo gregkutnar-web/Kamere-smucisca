@@ -14,21 +14,30 @@ import { MapView } from "./MapView";
 import { PhotoHeader } from "./PhotoHeader";
 import { ResortPage } from "./ResortPage";
 import { Viewer } from "./Viewer";
+import { AlertsProvider, IconBell, IconNews, MyAlerts, NewsPage } from "./Extras";
 
-type TabId = "kamere" | "zemljevid" | "priljubljene";
+type TabId = "kamere" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "kamere", label: "Kamere" },
   { id: "zemljevid", label: "Zemljevid" },
+  { id: "novice", label: "Novice" },
   { id: "priljubljene", label: "Priljubljene" },
+  { id: "obvestila", label: "Obvestila" },
 ];
+
+function tabFromSearch(): TabId {
+  if (typeof window === "undefined") return "kamere";
+  const value = new URLSearchParams(window.location.search).get("tab");
+  return value === "zemljevid" || value === "priljubljene" || value === "novice" || value === "obvestila" ? value : "kamere";
+}
 
 export function App() {
   const [activeResortSlug, setActiveResortSlug] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return parseResortSlug(window.location.pathname);
   });
-  const [tab, setTab] = useState<TabId>("kamere");
+  const [tab, setTab] = useState<TabId>(tabFromSearch);
   const [mapFocusResortId, setMapFocusResortId] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
@@ -224,8 +233,8 @@ export function App() {
     node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 
-  const title = tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
-  const subtitle =
+  const title = tab === "novice" ? "Novice" : tab === "obvestila" ? "Moja obvestila" : tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
+  const subtitle = tab === "novice" ? "Sveže objave smučišč, ki najpogosteje poročajo s prog." : tab === "obvestila" ? "Jutranja sporočila o razmerah na izbranih smučiščih." :
     tab === "zemljevid"
       ? "Smučišča po Sloveniji, s številom kamer."
       : tab === "priljubljene"
@@ -233,6 +242,7 @@ export function App() {
         : "Žive slike slovenskih smučišč, hitro in pregledno.";
 
   return (
+    <AlertsProvider go={(t) => navigateHome(t)}>
     <div className={"app" + (showPhotoHeader ? " app-with-photo-header" : "")}>
       {showPhotoHeader ? (
         <PhotoHeader
@@ -268,7 +278,7 @@ export function App() {
             className={`side-tab ${!activeResortSlug && tab === item.id ? "active" : ""}`}
             onClick={() => navigateHome(item.id)}
           >
-            {item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
+            {item.id === "novice" ? <IconNews /> : item.id === "obvestila" ? <IconBell filled={!activeResortSlug && tab === "obvestila"} /> : item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
             <span className="side-label">{item.label}</span>
           </button>
         ))}
@@ -338,7 +348,7 @@ export function App() {
               </header>
             )}
 
-            {tab !== "zemljevid" ? (
+            {tab !== "zemljevid" && tab !== "novice" && tab !== "obvestila" ? (
               <div className={"toolbar" + (showPhotoHeader ? " toolbar-filters-only" : "")} ref={gridAnchorRef}>
                 {showPhotoHeader ? null : (
                 <label className={`search ${searchOpen || query ? "expanded" : ""}`}>
@@ -380,7 +390,7 @@ export function App() {
               </div>
             ) : null}
 
-            {tab === "zemljevid" ? (
+            {tab === "novice" ? <NewsPage onOpenResort={navigateToResort} /> : tab === "obvestila" ? <MyAlerts onOpenResort={navigateToResort} /> : tab === "zemljevid" ? (
               <MapView
                 initialResortId={mapFocusResortId}
                 onOpenCamera={setOpenCamera}
@@ -439,7 +449,7 @@ export function App() {
             className={`tab ${!activeResortSlug && tab === item.id ? "active" : ""}`}
             onClick={() => navigateHome(item.id)}
           >
-            {item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
+            {item.id === "novice" ? <IconNews /> : item.id === "obvestila" ? <IconBell filled={!activeResortSlug && tab === "obvestila"} /> : item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
             {item.label}
           </button>
         ))}
@@ -472,5 +482,6 @@ export function App() {
 
       <style>{`@keyframes wave { from { clip-path: circle(0 at var(--wave-x) var(--wave-y)); } to { clip-path: circle(150% at var(--wave-x) var(--wave-y)); } }`}</style>
     </div>
+    </AlertsProvider>
   );
 }

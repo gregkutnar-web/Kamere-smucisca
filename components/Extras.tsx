@@ -1,0 +1,519 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { resortById, resorts } from "@/lib/catalog";
+import { resortUrl } from "@/lib/resorts";
+import { IconArrowRight, IconClose, IconSnowflake, IconSocial, IconSun } from "./icons";
+
+function Svg({ children, size = 20, fill = "none" }: { children: ReactNode; size?: number; fill?: string }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+}
+export const IconBell = ({ filled, size }: { filled?: boolean; size?: number }) => (
+  <Svg size={size}><path fill={filled ? "currentColor" : "none"} d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5Z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></Svg>
+);
+export const IconNews = ({ size }: { size?: number }) => (
+  <Svg size={size}><rect x="4" y="4.5" width="16" height="15" rx="2.5" /><path d="M8 9h8M8 12.5h8M8 16h5" /></Svg>
+);
+const IconMail = () => <Svg size={18}><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 7.5 7.5 5.5 7.5-5.5" /></Svg>;
+const IconSms = () => <Svg size={18}><path d="M5.5 5h13A2 2 0 0 1 20.5 7v8a2 2 0 0 1-2 2H11l-4.5 3.5V17h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" strokeWidth="2.4" /></Svg>;
+const IconCheck = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="m5 12.5 4.5 4.5L19 7.5" strokeWidth="2.4" /></Svg>;
+const IconClock = () => <Svg size={16}><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></Svg>;
+const IconLift = () => <Svg size={18}><path d="M3 6.5 21 3M12 4.8V9" /><rect x="6" y="9" width="12" height="11" rx="2.5" /><path d="M6 14.5h12M12 9v5.5" /></Svg>;
+const IconPlus = () => <Svg size={18}><path d="M12 5v14M5 12h14" /></Svg>;
+
+/* ---------- Obvestila ---------- */
+export type Alert = { resortId: string; snow: boolean; cm: number; sun: boolean; ops: boolean; useEmail: boolean; email: string; useSms: boolean; phone: string; paused?: boolean };
+
+function conditions(a: Alert) {
+  const out: { icon: ReactNode; label: string }[] = [];
+  if (a.snow) out.push({ icon: <IconSnowflake />, label: "Nov sneg " + a.cm + "+ cm" });
+  if (a.sun) out.push({ icon: <IconSun />, label: "Sonce ob 6.00" });
+  if (a.ops) out.push({ icon: <IconLift />, label: "Sprememba obratovanja" });
+  return out;
+}
+
+const BACKUP_KEY = "smucisca:obvestila";
+
+function readBackup(): Alert[] {
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    const list = raw ? (JSON.parse(raw) as Alert[]) : [];
+    return Array.isArray(list) ? list.filter((a) => a && resortById[a.resortId]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeBackup(list: Alert[]) {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(list));
+  } catch {
+    // Shramba v brskalniku ni na voljo; velja strežnik.
+  }
+}
+
+async function api(method: string, path: string, body?: unknown): Promise<{ alerts: Alert[] }> {
+  const response = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = (await response.json().catch(() => ({}))) as { alerts?: Alert[]; error?: string };
+  if (!response.ok) throw new Error(data.error || "Shranjevanje ni uspelo.");
+  return { alerts: data.alerts ?? [] };
+}
+
+type Ctx = {
+  alerts: Alert[];
+  loaded: boolean;
+  save: (a: Alert) => Promise<void>;
+  remove: (resortId: string) => Promise<void>;
+  setPaused: (resortId: string, paused: boolean) => Promise<void>;
+  open: (id: string) => void;
+  go: (tab: "obvestila" | "novice") => void;
+};
+const AlertsCtx = createContext<Ctx>(null as unknown as Ctx);
+export const useAlerts = () => useContext(AlertsCtx);
+
+export function AlertsProvider({ children, go }: { children: ReactNode; go: Ctx["go"] }) {
+  const [alerts, setAlertsState] = useState<Alert[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const apply = (list: Alert[]) => {
+    setAlertsState(list);
+    writeBackup(list);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        let { alerts: list } = await api("GET", "/api/alerts");
+        const backup = readBackup();
+        // Strežnik na Railway ob ponovni objavi izgubi datoteko; takrat obvestila obnovimo iz varnostne kopije v brskalniku.
+        if (list.length === 0 && backup.length > 0) {
+          for (const item of backup) {
+            try {
+              list = (await api("POST", "/api/alerts", item)).alerts;
+            } catch {
+              // Neveljavnega zapisa ne obnovimo.
+            }
+          }
+        }
+        if (!cancelled) apply(list);
+      } catch {
+        if (!cancelled) setAlertsState(readBackup());
+      } finally {
+        if (!cancelled) setLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const save = async (a: Alert) => apply((await api("POST", "/api/alerts", a)).alerts);
+  const remove = async (resortId: string) => apply((await api("DELETE", "/api/alerts/" + encodeURIComponent(resortId))).alerts);
+  const setPaused = async (resortId: string, paused: boolean) =>
+    apply((await api("PATCH", "/api/alerts/" + encodeURIComponent(resortId), { paused })).alerts);
+
+  return (
+    <AlertsCtx.Provider value={{ alerts, loaded, save, remove, setPaused, open: setEditing, go }}>
+      {children}
+      {editing ? <AlertSheet key={editing} initialId={editing} onClose={() => setEditing(null)} /> : null}
+    </AlertsCtx.Provider>
+  );
+}
+
+export function CardBell({ resortId }: { resortId: string }) {
+  const { alerts, open } = useAlerts();
+  const on = alerts.some((a) => a.resortId === resortId);
+  return (
+    <button className={"heart" + (on ? " on" : "")} aria-pressed={on} data-bell={resortId}
+      aria-label={(on ? "Uredi obvestila za " : "Vklopi obvestila za ") + resortById[resortId]?.name} onClick={() => open(resortId)}>
+      <IconBell filled={on} />
+    </button>
+  );
+}
+
+export function ResortBell({ resortId }: { resortId: string }) {
+  const { alerts, open } = useAlerts();
+  const on = alerts.some((a) => a.resortId === resortId);
+  return (
+    <button type="button" className="primary-btn resort-action-btn" data-bell={resortId} onClick={() => open(resortId)}>
+      <IconBell filled={on} size={18} /><span>{on ? "Obvestila vklopljena" : "Obvestila"}</span>
+    </button>
+  );
+}
+
+function blank(id: string): Alert {
+  return { resortId: id, snow: true, cm: 10, sun: false, ops: false, useEmail: true, email: "", useSms: false, phone: "" };
+}
+
+function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => void }) {
+  const { alerts, save, remove, go } = useAlerts();
+  const picking = initialId === "novo";
+  const startId = picking ? (resorts.find((r) => !alerts.some((a) => a.resortId === r.id))?.id ?? "krvavec") : initialId;
+  const existing = alerts.find((a) => a.resortId === startId);
+  const [a, setA] = useState<Alert>(existing ?? blank(startId));
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (p: Partial<Alert>) => setA((c) => ({ ...c, ...p }));
+  const name = resortById[a.resortId].name;
+  const valid = conditions(a).length > 0 && (a.useEmail || a.useSms) && (!a.useEmail || a.email.includes("@")) && (!a.useSms || a.phone.replace(/\D/g, "").length >= 8);
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ""; };
+  }, [onClose]);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      await save(a);
+      setDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Shranjevanje ni uspelo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unsubscribe() {
+    setBusy(true);
+    setError(null);
+    try {
+      await remove(a.resortId);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Odjava ni uspela.");
+      setBusy(false);
+    }
+  }
+
+  const cond = (key: "snow" | "sun" | "ops", icon: ReactNode, title: string, desc: string, extra?: ReactNode) => (
+    <div className={"al-opt" + (a[key] ? " on" : "")}>
+      <button type="button" role="checkbox" aria-checked={a[key]} className="al-opt-main" data-opt={key} onClick={() => set({ [key]: !a[key] })}>
+        <span className="partner-icon">{icon}</span>
+        <span className="al-opt-text"><strong>{title}</strong><span>{desc}</span></span>
+        <span className="al-check">{a[key] ? <IconCheck /> : null}</span>
+      </button>
+      {a[key] ? extra : null}
+    </div>
+  );
+
+  const chan = (key: "useEmail" | "useSms", icon: ReactNode, label: string) => (
+    <button type="button" role="checkbox" aria-checked={a[key]} data-opt={key} className={"al-chan" + (a[key] ? " on" : "")} onClick={() => set({ [key]: !a[key] })}>
+      {icon}<span>{label}</span><span className="al-check sm">{a[key] ? <IconCheck size={12} /> : null}</span>
+    </button>
+  );
+
+  return (
+    <div className="ad-modal-backdrop al-backdrop" role="dialog" aria-modal="true" aria-label={"Obvestila za " + name} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={"ad-modal al-sheet" + (done ? " al-done-sheet" : "")}>
+        <span className="al-grabber" aria-hidden="true" />
+        {done ? (
+          <div className="al-done">
+            <button type="button" className="icon-btn al-done-x" onClick={onClose} aria-label="Zapri okno"><IconClose /></button>
+            <span className="al-done-icon"><IconCheck size={34} /></span>
+            <h2 className="ad-modal-title">Obvestila so vklopljena</h2>
+            <p className="ad-modal-lead">Za smučišče {name} boste obvestilo prejeli zjutraj ob 6.00, samo kadar bo izpolnjen kateri od pogojev.</p>
+            <SendingNote />
+            <div className="al-summary">
+              <div><span className="ad-spec-label">Kdaj</span><strong>{conditions(a).map((c) => c.label).join(" · ")}</strong></div>
+              {a.useEmail ? <div><span className="ad-spec-label">E-pošta</span><strong>{a.email}</strong></div> : null}
+              {a.useSms ? <div><span className="ad-spec-label">SMS</span><strong>+386 {a.phone.replace(/^0/, "")}</strong></div> : null}
+            </div>
+            <div className="al-done-actions">
+              <button className="primary-btn" onClick={() => { onClose(); go("obvestila"); }}>Moja obvestila</button>
+              <button className="hero-secondary-btn" onClick={onClose}>Zapri</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="ad-modal-top">
+              <div>
+                <span className="ad-badge">{existing ? "Urejanje obvestil" : "Novo obvestilo"}</span>
+                <h2 className="ad-modal-title">Obvestila · {name}</h2>
+              </div>
+              <button type="button" className="icon-btn" onClick={onClose} aria-label="Zapri okno"><IconClose /></button>
+            </div>
+            <p className="ad-modal-lead al-lead">Razmere preverimo vsako jutro ob 6.00 in vam pišemo le, ko se splača na smuči.</p>
+            {picking ? (
+              <label className="al-field al-pick"><select value={a.resortId} onChange={(e) => set({ resortId: e.target.value })} aria-label="Smučišče">
+                {resorts.filter((r) => !alerts.some((x) => x.resortId === r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select></label>
+            ) : null}
+            <div className="al-cols">
+              <div>
+                <h3 className="al-h">Kdaj naj vas obvestimo?</h3>
+                <div className="al-opts">
+                  {cond("snow", <IconSnowflake />, "Nov sneg", "Koliko snega je zapadlo v zadnjih 24 urah",
+                    <div className="al-seg" role="radiogroup" aria-label="Najmanj novega snega">
+                      {[5, 10, 20, 30].map((cm) => <button key={cm} role="radio" aria-checked={a.cm === cm} className={a.cm === cm ? "on" : ""} onClick={() => set({ cm })}>{cm}+ cm</button>)}
+                    </div>)}
+                  {cond("sun", <IconSun />, "Sonce ob 6.00", "Ko je za dopoldne napovedano jasno nebo")}
+                  {cond("ops", <IconLift />, "Odprtje prog", "Odprtje ali zaprtje prog in spremembe obratovanja",
+                    <p className="al-opt-note">Za ta pogoj še nimamo vira podatkov, zato ga za zdaj samo shranimo.</p>)}
+                </div>
+              </div>
+              <div>
+                <h3 className="al-h">Kam pošljemo?</h3>
+                <div className="al-chans">{chan("useEmail", <IconMail />, "E-pošta")}{chan("useSms", <IconSms />, "SMS")}</div>
+                {a.useEmail ? (
+                  <label className="al-field"><IconMail /><input type="email" name="email" placeholder="ime@primer.si" aria-label="E-poštni naslov" value={a.email} onChange={(e) => set({ email: e.target.value })} /></label>
+                ) : null}
+                {a.useSms ? (
+                  <label className="al-field"><span className="al-prefix">+386</span><input type="tel" name="phone" placeholder="40 123 456" aria-label="Telefonska številka" value={a.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
+                ) : null}
+                <p className="ad-modal-note">Največ eno obvestilo na dan. Odjavite se lahko kadar koli.</p>
+                <SendingNote compact />
+                {error ? <p className="al-error" role="alert">{error}</p> : null}
+                <div className="al-foot">
+                  {existing ? <button className="al-link danger" disabled={busy} onClick={unsubscribe}>Odjavi</button> : null}
+                  <button className="primary-btn al-save" disabled={!valid || busy} onClick={submit}><IconBell size={18} />{existing ? "Shrani spremembe" : "Vklopi obvestila"}</button>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SendingNote({ compact }: { compact?: boolean }) {
+  return (
+    <p className={"al-note" + (compact ? " compact" : "")} role="note">
+      <IconClock />
+      <span>
+        <strong>Obvestila so shranjena.</strong> Pošiljanje po e-pošti in SMS še ni vklopljeno — začelo se bo kmalu. Do takrat vam ni treba storiti ničesar.
+      </span>
+    </p>
+  );
+}
+
+export function MyAlerts({ onOpenResort }: { onOpenResort: (id: string) => void }) {
+  const { alerts, loaded, save, remove, setPaused, open } = useAlerts();
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<Alert | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const active = alerts.filter((a) => !a.paused).length;
+  const run = async (fn: () => Promise<void>) => {
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sprememba ni uspela.");
+    }
+  };
+  return (
+    <div className="al-page">
+      <SendingNote />
+      {error ? <p className="al-error" role="alert">{error}</p> : null}
+      <div className="al-toolbar">
+        <span className="resort-pill"><IconClock />Preverjanje vsak dan ob 6.00</span>
+        <button className="primary-btn al-add" onClick={() => open("novo")}><IconPlus />Novo obvestilo</button>
+      </div>
+      {removed ? (
+        <div className="al-toast" role="status"><span>Odjavljeni ste od obvestil za {resortById[removed.resortId].name}.</span>
+          <button className="al-link" onClick={() => run(async () => { await save(removed); setRemoved(null); })}>Razveljavi</button></div>
+      ) : null}
+      {!loaded ? (
+        <div className="empty"><p>Nalagam obvestila …</p></div>
+      ) : alerts.length === 0 ? (
+        <div className="empty"><h2>Ni vklopljenih obvestil</h2><p>Tapnite zvonček ob kameri ali dodajte novo obvestilo.</p></div>
+      ) : (
+        <div className="al-layout">
+          <div className="al-list">
+            <div className="meta-row"><span>Vklopljena: {active} od {alerts.length}</span></div>
+            {alerts.map((a) => {
+              const r = resortById[a.resortId];
+              return (
+                <article key={a.resortId} className={"al-card" + (a.paused ? " paused" : "")}>
+                  <div className="al-card-top">
+                    <span className="weather-glyph"><IconBell filled={!a.paused} size={24} /></span>
+                    <div className="al-card-name">
+                      <h2 className="card-title"><a href={resortUrl(r.id)} onClick={(e) => { e.preventDefault(); onOpenResort(r.id); }}>{r.name}</a></h2>
+                      <p>{a.paused ? "Začasno ustavljeno" : "Vklopljeno"} · {r.regionLabel}</p>
+                    </div>
+                    <button role="switch" aria-checked={!a.paused} aria-label={"Obvestila za " + r.name} className={"al-switch" + (a.paused ? "" : " on")}
+                      onClick={() => run(() => setPaused(a.resortId, !a.paused))}><span /></button>
+                  </div>
+                  <div className="al-card-body">
+                    <div className="resort-pills al-tags">{conditions(a).map((c) => <span key={c.label} className="resort-pill accent">{c.icon}{c.label}</span>)}</div>
+                    <div className="al-to">
+                      {a.useEmail ? <span><IconMail />{a.email}</span> : null}
+                      {a.useSms ? <span><IconSms />+386 {a.phone.replace(/^0/, "")}</span> : null}
+                    </div>
+                  </div>
+                  <div className="al-card-foot">
+                    {confirm === a.resortId ? (
+                      <><span>Res odjavim {r.name}?</span>
+                        <button className="al-link" onClick={() => setConfirm(null)}>Prekliči</button>
+                        <button className="al-link danger" onClick={() => run(async () => { await remove(a.resortId); setRemoved(a); setConfirm(null); })}>Da, odjavi</button></>
+                    ) : (
+                      <><button className="hero-secondary-btn" onClick={() => open(a.resortId)}>Uredi</button>
+                        <button className="al-link danger" onClick={() => setConfirm(a.resortId)}>Odjavi</button></>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <aside className="weather-card al-sample">
+            <p className="section-kicker">Primer sporočila</p>
+            <h2 className="section-title">Tako bo videti obvestilo</h2>
+            <div className="al-bubble"><span className="al-bubble-time">Danes, 6.00</span>
+              <p>❄ Rogla: čez noč je zapadlo 14 cm novega snega, dopoldne sončno, −5 °C. <u>Ogled kamer v živo</u></p>
+              <small>Odjava: odgovorite STOP</small></div>
+            <p className="ad-modal-note">Po e-pošti prejmete še svežo sliko s kamere in povezavo do smučišča.</p>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Novice ---------- */
+type Feed = { fb?: string; page?: string; embed?: boolean; ig?: string; picks?: string[]; note?: string };
+export const FEEDS: Record<string, Feed> = {
+  krvavec: { fb: "Krvavec", page: "Krvavec", embed: true, ig: "rtckrvavec", picks: ["p/DhF8AMlI-Yx"] },
+  vogel: { fb: "VogelSkiCenter", page: "Vogel Ski Center", ig: "vogelskicenter" },
+  kanin: { fb: "KaninSellaNeveaskiresort", page: "Kanin - Sella Nevea ski resort", embed: true },
+  rogla: { fb: "UniturRogla", page: "Rogla", embed: true },
+  "trije-kralji": { fb: "299304864208", page: "RTC Jakec Trije kralji", embed: true },
+  "kranjska-gora": { fb: "KranjskaGora", page: "Kranjska Gora", embed: true, ig: "skikranjskagora", picks: ["reel/Dgm7qTxu8tm"] },
+  planica: { fb: "NordijskiCenterPlanica", page: "Nordijski center Planica", embed: true, ig: "planica_nordic_center", picks: ["reel/DhSixzWIGey"] },
+  zelenica: { fb: "100057641492020", page: "GUC Zelenica" },
+  "soriska-planina": { fb: "soriskaplanina", page: "Soriška planina AlpVenture", embed: true, ig: "soriskaplanina" },
+  "mariborsko-pohorje": { fb: "visitpohorje", page: "Visit Pohorje", ig: "visitpohorje" },
+  kope: { fb: "KOPE.si", page: "KOPE", ig: "kope_mountain_resort", picks: ["p/DhcYMyAMc2x"] },
+  golte: { fb: "golteslovenia", page: "Golte", embed: true, ig: "golteslovenia" },
+  cerkno: { fb: "SCCerkno", page: "Terme in smučišče Hotel Cerkno", embed: true, ig: "terme_in_smucisce_hotel_cerkno" },
+  "stari-vrh": { fb: "StariVrh", page: "STC Stari vrh", embed: true },
+  "velika-planina": { ig: "velika_planina" },
+};
+const TOP = ["krvavec", "kranjska-gora", "planica", "rogla", "golte", "cerkno"];
+const fbUrl = (f: Feed) => "https://www.facebook.com/" + f.fb;
+
+function useWidth(max: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const m = () => setW(Math.min(max, Math.floor(el.clientWidth)));
+    m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect();
+  }, [max]);
+  return { ref, w };
+}
+
+function FbPlugin({ feed, height, compact }: { feed: Feed; height: number; compact?: boolean }) {
+  const { ref, w } = useWidth(500);
+  const src = "https://www.facebook.com/plugins/page.php?href=" + encodeURIComponent(fbUrl(feed)) + "&tabs=timeline&width=" + w + "&height=" + height + "&small_header=true&adapt_container_width=true&hide_cover=" + (compact ? "true" : "false") + "&show_facepile=false&locale=sl_SI";
+  return (
+    <div className="nw-frame-wrap" ref={ref} style={{ minHeight: height }}>
+      {w ? <iframe className="nw-frame" title={"Facebook: " + feed.page} src={src} width={w} height={height} scrolling="no" allow="encrypted-media" /> : null}
+    </div>
+  );
+}
+
+function IgEmbed({ pick }: { pick: string }) {
+  const { ref, w } = useWidth(360);
+  const h = Math.round(w * 1.25) + 212;
+  return (
+    <div className="nw-frame-wrap nw-ig" ref={ref}>
+      {w ? <iframe className="nw-frame" title="Izbrana objava z Instagrama" src={"https://www.instagram.com/" + pick + "/embed/"} width={w} height={h} scrolling="no" /> : null}
+    </div>
+  );
+}
+
+export function ResortNews({ resortId }: { resortId: string }) {
+  const { go, open } = useAlerts();
+  const f = FEEDS[resortId] ?? {};
+  const name = resortById[resortId].name;
+  return (
+    <section className="resort-section" id="novice" aria-label={"Novice smučišča " + name}>
+      <div className="section-head nw-head">
+        <div>
+          <p className="section-kicker">Novice</p>
+          <h2 className="section-title">Kaj je novega · {name}</h2>
+          <p className="section-subtitle">{f.embed ? "Sveže objave smučišča o razmerah, progah in dogodkih." : "Objave s te lokacije."}</p>
+        </div>
+        <button className="al-link" onClick={() => go("novice")}>Vse novice <IconArrowRight /></button>
+      </div>
+      {f.embed ? (
+        <div className={"nw-resort" + (f.picks?.length ? " with-ig" : "")}>
+          <div className="card nw-card">
+            <FbPlugin feed={f} height={f.picks?.length ? 700 : 560} />
+            <a className="card-resort-link" href={fbUrl(f)} target="_blank" rel="noopener noreferrer"><span>Vir: Facebook · {f.page}</span><span>↗</span></a>
+          </div>
+          <div className="nw-side">
+            {f.picks?.length ? (
+              <div className="card nw-card">
+                <div className="nw-card-head"><div><h3 className="card-title">Izbrano z Instagrama</h3><p className="card-view">Ročno izbrana objava</p></div></div>
+                <IgEmbed pick={f.picks[0]} />
+              </div>
+            ) : null}
+            {f.picks?.length ? null : <div className="weather-card nw-promo">
+              <span className="partner-icon"><IconBell /></span>
+              <div><h3 className="card-title">Ne želite preverjati vsak dan?</h3>
+                <p className="section-subtitle">Ob novem snegu ali sončnem jutru vam pišemo ob 6.00.</p></div>
+              <button className="hero-secondary-btn" onClick={() => open(resortId)}>Nastavi obvestila</button>
+            </div>}
+          </div>
+        </div>
+      ) : (
+        <div className="nw-resort">
+          {f.picks?.length ? <div className="card nw-card"><div className="nw-card-head"><div><h3 className="card-title">Izbrano z Instagrama</h3><p className="card-view">Ročno izbrana objava</p></div></div><IgEmbed pick={f.picks[0]} /></div> : null}
+          <div className="weather-card nw-promo">
+            <span className="partner-icon"><IconSocial /></span>
+            <div><h3 className="card-title">{f.fb || f.ig ? "Objav tu ne moremo prikazati" : "Tu še ni novic"}</h3>
+              <p className="section-subtitle">{f.fb || f.ig ? "Najnovejše objave najdete neposredno na profilu smučišča." : "Za to lokacijo nismo našli uradne strani z objavami."}</p></div>
+            <div className="resort-actions nw-left">
+              {f.fb ? <a className="hero-secondary-btn resort-action-btn" href={fbUrl(f)} target="_blank" rel="noopener noreferrer">Facebook ↗</a> : null}
+              {f.ig ? <a className="hero-secondary-btn resort-action-btn" href={"https://www.instagram.com/" + f.ig + "/"} target="_blank" rel="noopener noreferrer">Instagram ↗</a> : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function NewsPage({ onOpenResort }: { onOpenResort: (id: string) => void }) {
+  const [sel, setSel] = useState("top");
+  const all = Object.keys(FEEDS).filter((k) => FEEDS[k].embed);
+  const chips = ["top", "ig", ...TOP, ...all.filter((k) => !TOP.includes(k))];
+  const list = sel === "top" ? TOP : sel === "ig" ? [] : [sel];
+  const picks = [["planica", "reel/DhSixzWIGey"], ["kranjska-gora", "reel/Dgm7qTxu8tm"], ["kope", "p/DhcYMyAMc2x"]];
+  const head = (id: string, sub: string) => (
+    <div className="nw-card-head">
+      <div><h2 className="card-title">{resortById[id].name}</h2><p className="card-view">{sub}</p></div>
+      <button className="icon-btn" aria-label={"Odpri " + resortById[id].name} onClick={() => onOpenResort(id)}><IconArrowRight /></button>
+    </div>
+  );
+  return (
+    <div>
+      <div className="filters nw-chips" role="tablist">
+        {chips.map((c) => <button key={c} role="tab" aria-selected={sel === c} className={"pill" + (sel === c ? " active" : "")} onClick={() => setSel(c)}>{c === "top" ? "Najbolj dejavna" : c === "ig" ? "Izbrano z Instagrama" : resortById[c].name}</button>)}
+      </div>
+      {list.length ? (
+        <div className={"nw-grid" + (list.length === 1 ? " single" : "")}>
+          {list.map((id) => <article key={id} className="card nw-card">{head(id, "Facebook · " + FEEDS[id].page)}<FbPlugin feed={FEEDS[id]} height={list.length === 1 ? 760 : 600} compact={list.length > 1} /></article>)}
+        </div>
+      ) : null}
+      {sel === "top" || sel === "ig" ? (
+        <section className="nw-ig-sec">
+          <div className="section-head"><div><p className="section-kicker">Instagram</p><h2 className="section-title">Izbrani posnetki in objave</h2></div></div>
+          <div className="nw-grid">{picks.map(([id, p]) => <article key={p} className="card nw-card">{head(id, p.startsWith("reel") ? "Video" : "Objava")}<IgEmbed pick={p} /></article>)}</div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

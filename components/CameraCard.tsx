@@ -7,6 +7,7 @@ import { resortUrl } from "@/lib/resorts";
 import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { IconArrowRight, IconHeart } from "./icons";
 import { LiveImage } from "./LiveImage";
+import { CardBell } from "./Extras";
 
 type Props = {
   camera: Camera;
@@ -90,6 +91,8 @@ export function CameraCard({
             {resort ? <span className="badge">{resort.regionLabel}</span> : null}
           </div>
         </div>
+        <div className="al-bells">
+        {onOpenResort ? <CardBell resortId={camera.resortId} /> : null}
         <button
           className={`heart ${favorite ? "on" : ""}`}
           aria-pressed={favorite}
@@ -98,6 +101,7 @@ export function CameraCard({
         >
           <IconHeart filled={favorite} />
         </button>
+        </div>
       </div>
 
       {camera.kind === "external" && camera.externalUrl ? (
@@ -130,7 +134,7 @@ export function CameraCard({
               onOpenResort(resort.id);
             }}
           >
-            <span>Stran smučišča · vreme in ponudba</span>
+            <span>Stran smučišča · vreme in novice</span>
             <IconArrowRight />
           </a>
         </div>

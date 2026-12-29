@@ -17,6 +17,7 @@ import {
   safeNextPath,
   sessionCookie,
 } from "./auth.ts";
+import { handleAlerts, isAlertsPath } from "./alerts.ts";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 3000);
@@ -404,7 +405,9 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (req.method !== "GET" && req.method !== "HEAD") {
+    const alertsRoute = isAlertsPath(url.pathname);
+    const alertsMethod = alertsRoute && (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE");
+    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod) {
       send(res, 405, "Method not allowed");
       return;
     }
@@ -426,6 +429,10 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/health" || url.pathname === "/api/health") {
       sendJson(res, 200, { ok: true, service: "kamere-smucisca" });
+      return;
+    }
+    if (alertsRoute) {
+      await handleAlerts(req, res, url);
       return;
     }
     if (url.pathname === "/api/cameras") {

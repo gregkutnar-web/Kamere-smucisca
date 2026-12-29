@@ -15,6 +15,7 @@ import {
 import type { Theme } from "@/lib/theme";
 import type { Camera, CameraStatus } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
+import { IconNews, ResortBell, ResortNews } from "./Extras";
 import { HeaderBanner } from "./HeaderBanner";
 import {
   IconArrowLeft,
@@ -31,7 +32,6 @@ import {
   IconSchool,
   IconSki,
   IconSnowflake,
-  IconSocial,
   IconSun,
   IconWind,
 } from "./icons";
@@ -186,7 +186,7 @@ export function ResortPage({
     );
   }
 
-  const { resort, banner, partners, social } = profile;
+  const { resort, banner, partners } = profile;
   const resortCameras = camerasForResort(resort.id);
   const liveCount = resortCameras.filter((camera) => {
     if (camera.kind === "external") return false;
@@ -207,15 +207,6 @@ export function ResortPage({
     });
   }
 
-  function openSocialModal() {
-    setInquiry({
-      badge: "Uradni partner",
-      title: `Meta feed · ${resort.name}`,
-      lead: `Uradni upravljavec smučišča ${resort.name} lahko poveže Instagram in Facebook profil, da se sveže objave o progah, dogodkih in razmerah prikazujejo neposredno na tej podstrani.`,
-      placement: `Sekcija družbenih omrežij na /smucisce/${resort.id}`,
-      slotKey: `RESORT_OVERRIDES["${resort.id}"].social`,
-    });
-  }
 
   return (
     <div className="resort-page">
@@ -262,13 +253,15 @@ export function ResortPage({
           </div>
           <h1 className="resort-title">{resort.name}</h1>
           <p className="resort-lead">
-            Kamere v živo, trenutne vremenske razmere, 4-dnevna napoved sneženja in lokalna ponudba na smučišču {resort.name}.
+            Kamere v živo, trenutne vremenske razmere, 4-dnevna napoved sneženja in novice na smučišču {resort.name}.
           </p>
         </div>
 
         <div className="resort-actions">
+          <ResortBell resortId={resort.id} />
+          <a className="hero-secondary-btn resort-action-btn nw-jump" href="#novice" onClick={(e) => { e.preventDefault(); document.getElementById("novice")?.scrollIntoView({ behavior: "smooth" }); }}><IconNews size={18} /><span>Novice</span></a>
           <a
-            className="primary-btn resort-action-btn"
+            className="hero-secondary-btn resort-action-btn"
             href={googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -425,6 +418,8 @@ export function ResortPage({
         </div>
       </section>
 
+      <ResortNews key={resort.id} resortId={resort.id} />
+
       <section className="resort-section" aria-label="Lokalna ponudba na smučišču">
         <div className="section-head">
           <div>
@@ -477,38 +472,6 @@ export function ResortPage({
               </div>
             </article>
           ))}
-        </div>
-      </section>
-
-      <section className="social-card" aria-label="Družbena omrežja smučišča">
-        <div className="social-card-main">
-          <span className="social-icon" aria-hidden="true">
-            <IconSocial />
-          </span>
-          <div>
-            <div className="social-head-row">
-              <span className="partner-badge example">Meta · Partnerski prikaz</span>
-              <h2 className="social-title">Instagram &amp; Facebook · {resort.name}</h2>
-            </div>
-            <p className="social-note">{social.note}</p>
-          </div>
-        </div>
-
-        <div className="social-actions">
-          {social.connected && social.instagramUrl ? (
-            <a
-              className="primary-btn"
-              href={social.instagramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Odpri Instagram ↗
-            </a>
-          ) : (
-            <button type="button" className="hero-secondary-btn" onClick={openSocialModal}>
-              Poveži uradni profil
-            </button>
-          )}
         </div>
       </section>
 
