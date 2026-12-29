@@ -124,3 +124,19 @@
 .al-opt-note{margin:0 .75rem .75rem;font-size:.75rem;line-height:1.4;color:var(--muted)}
 .al-error{margin:.625rem 0 0;color:var(--danger);font-size:.875rem;line-height:1.4}
 .al-page>.al-error{margin:-.5rem 0 1rem}
+
+/* ── Vsak dan zjutraj in predogled ── */
+.al-daily-extra{display:flex;flex-direction:column;gap:.5rem;padding:0 .75rem .75rem}
+.al-daily-extra .al-seg{margin:0}
+.al-seg.al-times{grid-template-columns:repeat(7,minmax(0,1fr))}
+.al-seg.al-times button{padding:0 2px;font-size:.75rem}
+.al-preview-btn{align-self:flex-start;min-height:40px}
+.al-preview-backdrop{z-index:120}
+.al-preview{width:min(640px,100%)}
+.al-preview-tabs{grid-template-columns:1fr 1fr;margin:0 0 1rem}
+.al-preview-mail{border-radius:20px;overflow:hidden;background:#f4f2ef;border:1px solid rgba(127,127,127,.18)}
+.al-preview-subject{margin:0;padding:.625rem .875rem;font-size:.8125rem;color:#1f1e1c;background:#fff;border-bottom:1px solid rgba(127,127,127,.18)}
+.al-preview-subject span{color:#5e5a55;font-weight:650}
+.al-preview-mail iframe{display:block;width:100%;height:min(720px,70dvh);border:0;background:#f4f2ef}
+.al-preview-sms{margin:.25rem 0}
+@media (max-width:420px){.al-seg.al-times{grid-template-columns:repeat(4,minmax(0,1fr))}}

@@ -17,7 +17,7 @@ import {
   safeNextPath,
   sessionCookie,
 } from "./auth.ts";
-import { handleAlerts, isAlertsPath } from "./alerts.ts";
+import { handleAlerts, isAlertsPath, startDailyScheduler } from "./alerts.ts";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 3000);
@@ -463,6 +463,8 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent) sendJson(res, 500, { error: "Napaka strežnika" });
   }
 });
+
+startDailyScheduler();
 
 server.listen(PORT, HOST, () => {
   console.log(`Smučišča posluša na http://${HOST}:${PORT}`);

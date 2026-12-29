@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resortById } from "../lib/catalog.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
 import { isSecureRequest, readCookie } from "./auth.ts";
+import { composeDigest, siteOrigin } from "./digest.ts";
 
 /**
  * Obvestila (alerts): naročnine se shranijo na strežnik v datoteko JSON.
@@ -27,6 +28,12 @@ export type StoredAlert = {
   useSms: boolean;
   phone: string;
   paused: boolean;
+  /** Vsak dan zjutraj: povzetek razmer s sliko in povezavo na video. */
+  daily: boolean;
+  /** Ura jutranjega obvestila, npr. "07:00". */
+  dailyTime: string;
+  /** Dan (YYYY-MM-DD), ko je bilo jutranje obvestilo nazadnje obdelano. */
+  lastDailyDate?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -117,6 +124,7 @@ function sameOrigin(req: IncomingMessage): boolean {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const DAILY_TIMES = ["06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00"];
 
 function clean(input: unknown, resortId: string, previous?: StoredAlert): StoredAlert | string {
   if (!resortById[resortId]) return "Neznano smučišče";
@@ -130,7 +138,9 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
   const useSms = bool(b.useSms);
   const email = typeof b.email === "string" ? b.email.trim().slice(0, 200) : "";
   const phone = typeof b.phone === "string" ? b.phone.trim().slice(0, 30) : "";
-  if (!snow && !sun && !ops) return "Izberite vsaj en pogoj.";
+  const daily = bool(b.daily);
+  const dailyTime = typeof b.dailyTime === "string" && DAILY_TIMES.includes(b.dailyTime) ? b.dailyTime : "07:00";
+  if (!snow && !sun && !ops && !daily) return "Izberite vsaj en pogoj ali »Vsak dan zjutraj«.";
   if (!useEmail && !useSms) return "Izberite e-pošto ali SMS.";
   if (useEmail && !EMAIL_RE.test(email)) return "Vpišite veljaven e-poštni naslov.";
   if (useSms && phone.replace(/\D/g, "").length < 8) return "Vpišite veljavno telefonsko številko.";
@@ -146,13 +156,26 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
     useSms,
     phone: useSms ? phone : "",
     paused: bool(b.paused),
+    daily,
+    dailyTime,
+    ...(previous?.lastDailyDate ? { lastDailyDate: previous.lastDailyDate } : {}),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
 }
 
+export function sendingStatus() {
+  const email = Boolean(process.env.RESEND_API_KEY && process.env.ALERTS_FROM_EMAIL);
+  const sms = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM);
+  return { email, sms };
+}
+
 function payload(list: StoredAlert[]) {
-  return { alerts: list, sending: { email: false, sms: false } };
+  return { alerts: list, sending: sendingStatus() };
+}
+
+function requestOrigin(req: IncomingMessage): string {
+  return siteOrigin(req.headers.host, isSecureRequest(req));
 }
 
 export function isAlertsPath(pathname: string): boolean {
@@ -219,6 +242,26 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
     return true;
   }
 
+  const preview = url.pathname.match(/^\/api\/alerts\/preview\/([a-z0-9-]{2,40})$/);
+  if (preview) {
+    if (method !== "GET" && method !== "HEAD") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    const digest = await composeDigest(preview[1]!, requestOrigin(req));
+    if (!digest) {
+      json(res, 404, { error: "Neznano smučišče" });
+      return true;
+    }
+    if (url.searchParams.get("format") === "html") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...setCookie });
+      res.end(digest.html);
+      return true;
+    }
+    json(res, 200, { ...digest, sending: sendingStatus() }, setCookie);
+    return true;
+  }
+
   const match = url.pathname.match(/^\/api\/alerts\/([a-z0-9-]{2,40})$/);
   if (!match) {
     json(res, 404, { error: "Ni najdeno" });
@@ -270,4 +313,119 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
 
   json(res, 405, { error: "Method not allowed" });
   return true;
+}
+
+
+type DueItem = { owner: string; alert: StoredAlert };
+
+function ljubljanaNow(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Ljubljana",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  return { date: get("year") + "-" + get("month") + "-" + get("day"), time: get("hour") + ":" + get("minute") };
+}
+
+async function sendEmail(to: string, subject: string, html: string): Promise<void> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: process.env.ALERTS_FROM_EMAIL, to: [to], subject, html }),
+  });
+  if (!response.ok) throw new Error("Resend HTTP " + response.status);
+}
+
+async function sendSms(to: string, text: string): Promise<void> {
+  const sid = process.env.TWILIO_ACCOUNT_SID!;
+  const body = new URLSearchParams({ To: to, From: process.env.TWILIO_FROM!, Body: text });
+  const response = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json", {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(sid + ":" + process.env.TWILIO_AUTH_TOKEN).toString("base64"),
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+  });
+  if (!response.ok) throw new Error("Twilio HTTP " + response.status);
+}
+
+function mask(value: string): string {
+  if (!value) return "";
+  if (value.includes("@")) {
+    const [u, d] = value.split("@");
+    return (u ?? "").slice(0, 2) + "…@" + d;
+  }
+  return "…" + value.slice(-3);
+}
+
+/** Poišče jutranja obvestila, ki so danes že na vrsti in še niso bila obdelana. */
+export async function runDailyScheduler(): Promise<number> {
+  const { date, time } = ljubljanaNow();
+  const due: DueItem[] = [];
+  await locked(async () => {
+    const store = await load();
+    for (const [owner, list] of Object.entries(store.owners)) {
+      for (const alert of list) {
+        if (!alert.daily || alert.paused) continue;
+        const at = alert.dailyTime || "07:00";
+        const late = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) - (Number(at.slice(0, 2)) * 60 + Number(at.slice(3)));
+        if (late < 0 || late > 120) continue;
+        if (alert.lastDailyDate === date) continue;
+        due.push({ owner, alert });
+      }
+    }
+  });
+  if (!due.length) return 0;
+  const status = sendingStatus();
+  const origin = siteOrigin();
+  for (const item of due) {
+    const digest = await composeDigest(item.alert.resortId, origin);
+    if (!digest) continue;
+    const channels: string[] = [];
+    if (item.alert.useEmail) channels.push("e-pošta " + mask(item.alert.email));
+    if (item.alert.useSms) channels.push("SMS " + mask(item.alert.phone));
+    const canEmail = status.email && item.alert.useEmail;
+    const canSms = status.sms && item.alert.useSms;
+    if (!canEmail && !canSms) {
+      console.log("[obvestila] jutranje obvestilo " + digest.resortName + " ob " + item.alert.dailyTime + " bi bilo poslano (" + channels.join(", ") + "), pošiljanje je izklopljeno. Zadeva: " + digest.subject);
+    } else {
+      try {
+        if (canEmail) await sendEmail(item.alert.email, digest.subject, digest.html);
+        if (canSms) {
+          const phone = item.alert.phone.startsWith("+") ? item.alert.phone : "+386" + item.alert.phone.replace(/^0/, "").replace(/\D/g, "");
+          await sendSms(phone, digest.sms);
+        }
+        console.log("[obvestila] jutranje obvestilo " + digest.resortName + " poslano (" + channels.join(", ") + ")");
+      } catch (error) {
+        console.error("[obvestila] pošiljanje jutranjega obvestila " + digest.resortName + " ni uspelo:", error);
+        continue;
+      }
+    }
+    await locked(async () => {
+      const store = await load();
+      const list = store.owners[item.owner] ?? [];
+      const found = list.find((a) => a.resortId === item.alert.resortId);
+      if (found) {
+        found.lastDailyDate = date;
+        await save(store);
+      }
+    });
+  }
+  return due.length;
+}
+
+export function startDailyScheduler() {
+  const tick = () => {
+    runDailyScheduler().catch((error) => console.error("[obvestila] razporejevalnik:", error));
+  };
+  setTimeout(tick, 15_000);
+  setInterval(tick, 60_000);
+  const status = sendingStatus();
+  console.log("[obvestila] jutranji razporejevalnik teče; pošiljanje e-pošta=" + (status.email ? "vklopljeno" : "izklopljeno") + ", SMS=" + (status.sms ? "vklopljeno" : "izklopljeno"));
 }

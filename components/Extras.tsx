@@ -20,13 +20,17 @@ const IconLift = () => <Svg size={18}><path d="M3 6.5 21 3M12 4.8V9" /><rect x="
 const IconPlus = () => <Svg size={18}><path d="M12 5v14M5 12h14" /></Svg>;
 
 /* ---------- Obvestila ---------- */
-export type Alert = { resortId: string; snow: boolean; cm: number; sun: boolean; ops: boolean; useEmail: boolean; email: string; useSms: boolean; phone: string; paused?: boolean };
+export type Alert = { resortId: string; snow: boolean; cm: number; sun: boolean; ops: boolean; useEmail: boolean; email: string; useSms: boolean; phone: string; paused?: boolean; daily?: boolean; dailyTime?: string };
+
+export const DAILY_TIMES = ["06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00"];
+const showTime = (t?: string) => (t || "07:00").replace(/^0/, "").replace(":", ".");
 
 function conditions(a: Alert) {
   const out: { icon: ReactNode; label: string }[] = [];
   if (a.snow) out.push({ icon: <IconSnowflake />, label: "Nov sneg " + a.cm + "+ cm" });
   if (a.sun) out.push({ icon: <IconSun />, label: "Sonce ob 6.00" });
   if (a.ops) out.push({ icon: <IconLift />, label: "Sprememba obratovanja" });
+  if (a.daily) out.push({ icon: <IconClock />, label: "Vsak dan zjutraj ob " + showTime(a.dailyTime) });
   return out;
 }
 
@@ -148,7 +152,59 @@ export function ResortBell({ resortId }: { resortId: string }) {
 }
 
 function blank(id: string): Alert {
-  return { resortId: id, snow: true, cm: 10, sun: false, ops: false, useEmail: true, email: "", useSms: false, phone: "" };
+  return { resortId: id, snow: true, cm: 10, sun: false, ops: false, useEmail: true, email: "", useSms: false, phone: "", daily: false, dailyTime: "07:00" };
+}
+
+type PreviewData = { subject: string; html: string; sms: string; link: string; image: { url: string; source: string } | null };
+
+function DigestPreview({ resortId, onClose }: { resortId: string; onClose: () => void }) {
+  const [data, setData] = useState<PreviewData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"email" | "sms">("email");
+  const name = resortById[resortId]?.name ?? "";
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/alerts/preview/" + encodeURIComponent(resortId), { credentials: "same-origin", cache: "no-store" })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "Predogleda ni bilo mogoče naložiti.");
+        if (!cancelled) setData(d as PreviewData);
+      })
+      .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "Predogleda ni bilo mogoče naložiti."); });
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", k, true);
+    return () => { cancelled = true; window.removeEventListener("keydown", k, true); };
+  }, [resortId, onClose]);
+  return (
+    <div className="ad-modal-backdrop al-backdrop al-preview-backdrop" role="dialog" aria-modal="true" aria-label={"Predogled jutranjega obvestila za " + name} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="ad-modal al-sheet al-preview">
+        <div className="ad-modal-top">
+          <div>
+            <span className="ad-badge">Predogled</span>
+            <h2 className="ad-modal-title">Jutranje obvestilo · {name}</h2>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Zapri predogled"><IconClose /></button>
+        </div>
+        <p className="ad-modal-lead al-lead">Tako bo videti sporočilo z današnjimi razmerami, ko bo pošiljanje vklopljeno.</p>
+        <div className="al-seg al-preview-tabs" role="tablist" aria-label="Vrsta sporočila">
+          <button role="tab" aria-selected={tab === "email"} className={tab === "email" ? "on" : ""} onClick={() => setTab("email")}>E-pošta</button>
+          <button role="tab" aria-selected={tab === "sms"} className={tab === "sms" ? "on" : ""} onClick={() => setTab("sms")}>SMS</button>
+        </div>
+        {error ? <p className="al-error" role="alert">{error}</p> : null}
+        {!data && !error ? <p className="ad-modal-note">Pripravljam predogled …</p> : null}
+        {data && tab === "email" ? (
+          <div className="al-preview-mail">
+            <p className="al-preview-subject"><span>Zadeva:</span> {data.subject}</p>
+            <iframe title={"Predogled e-pošte za " + name} srcDoc={data.html} sandbox="allow-popups allow-popups-to-escape-sandbox" />
+          </div>
+        ) : null}
+        {data && tab === "sms" ? (
+          <div className="al-bubble al-preview-sms"><span className="al-bubble-time">Zjutraj</span><p>{data.sms}</p><small>Odjava: odgovorite STOP</small></div>
+        ) : null}
+        <SendingNote compact />
+      </div>
+    </div>
+  );
 }
 
 function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => void }) {
@@ -162,6 +218,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
   const [error, setError] = useState<string | null>(null);
   const set = (p: Partial<Alert>) => setA((c) => ({ ...c, ...p }));
   const name = resortById[a.resortId].name;
+  const [preview, setPreview] = useState(false);
   const valid = conditions(a).length > 0 && (a.useEmail || a.useSms) && (!a.useEmail || a.email.includes("@")) && (!a.useSms || a.phone.replace(/\D/g, "").length >= 8);
 
   useEffect(() => {
@@ -222,7 +279,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
             <button type="button" className="icon-btn al-done-x" onClick={onClose} aria-label="Zapri okno"><IconClose /></button>
             <span className="al-done-icon"><IconCheck size={34} /></span>
             <h2 className="ad-modal-title">Obvestila so vklopljena</h2>
-            <p className="ad-modal-lead">Za smučišče {name} boste obvestilo prejeli zjutraj ob 6.00, samo kadar bo izpolnjen kateri od pogojev.</p>
+            <p className="ad-modal-lead">Za smučišče {name} boste obvestilo prejeli zjutraj{a.daily ? ", vsak dan ob " + showTime(a.dailyTime) + " z razmerami, sliko in povezavo na video" : " ob 6.00, samo kadar bo izpolnjen kateri od pogojev"}.</p>
             <SendingNote />
             <div className="al-summary">
               <div><span className="ad-spec-label">Kdaj</span><strong>{conditions(a).map((c) => c.label).join(" · ")}</strong></div>
@@ -260,6 +317,21 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
                   {cond("sun", <IconSun />, "Sonce ob 6.00", "Ko je za dopoldne napovedano jasno nebo")}
                   {cond("ops", <IconLift />, "Odprtje prog", "Odprtje ali zaprtje prog in spremembe obratovanja",
                     <p className="al-opt-note">Za ta pogoj še nimamo vira podatkov, zato ga za zdaj samo shranimo.</p>)}
+                  <div className={"al-opt" + (a.daily ? " on" : "")}>
+                    <button type="button" role="checkbox" aria-checked={!!a.daily} className="al-opt-main" data-opt="daily" onClick={() => set({ daily: !a.daily, dailyTime: a.dailyTime || "07:00" })}>
+                      <span className="partner-icon"><IconClock /></span>
+                      <span className="al-opt-text"><strong>Vsak dan zjutraj</strong><span>Razmere, slika s kamere in povezava na video v živo</span></span>
+                      <span className="al-check">{a.daily ? <IconCheck /> : null}</span>
+                    </button>
+                    {a.daily ? (
+                      <div className="al-daily-extra">
+                        <div className="al-seg al-times" role="radiogroup" aria-label="Ura jutranjega obvestila">
+                          {DAILY_TIMES.map((t) => <button key={t} type="button" role="radio" aria-checked={(a.dailyTime || "07:00") === t} className={(a.dailyTime || "07:00") === t ? "on" : ""} onClick={() => set({ dailyTime: t })}>{showTime(t)}</button>)}
+                        </div>
+                        <button type="button" className="hero-secondary-btn al-preview-btn" onClick={() => setPreview(true)}>Predogled sporočila</button>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
               <div>
@@ -283,6 +355,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
           </>
         )}
       </div>
+      {preview ? <DigestPreview resortId={a.resortId} onClose={() => setPreview(false)} /> : null}
     </div>
   );
 }
@@ -303,6 +376,7 @@ export function MyAlerts({ onOpenResort }: { onOpenResort: (id: string) => void 
   const [confirm, setConfirm] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Alert | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const active = alerts.filter((a) => !a.paused).length;
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -359,6 +433,7 @@ export function MyAlerts({ onOpenResort }: { onOpenResort: (id: string) => void 
                         <button className="al-link danger" onClick={() => run(async () => { await remove(a.resortId); setRemoved(a); setConfirm(null); })}>Da, odjavi</button></>
                     ) : (
                       <><button className="hero-secondary-btn" onClick={() => open(a.resortId)}>Uredi</button>
+                        {a.daily ? <button className="hero-secondary-btn" onClick={() => setPreviewId(a.resortId)}>Predogled</button> : null}
                         <button className="al-link danger" onClick={() => setConfirm(a.resortId)}>Odjavi</button></>
                     )}
                   </div>
@@ -376,6 +451,7 @@ export function MyAlerts({ onOpenResort }: { onOpenResort: (id: string) => void 
           </aside>
         </div>
       )}
+      {previewId ? <DigestPreview resortId={previewId} onClose={() => setPreviewId(null)} /> : null}
     </div>
   );
 }
