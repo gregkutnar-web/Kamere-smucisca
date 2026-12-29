@@ -18,6 +18,7 @@ import { CameraCard } from "./CameraCard";
 import { IconNews, ResortBell, ResortNews } from "./Extras";
 import { HeaderBanner } from "./HeaderBanner";
 import { ThemeToggle } from "./ThemeToggle";
+import { ProfileButton } from "./Profile";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -230,6 +231,7 @@ export function ResortPage({
             <IconRefresh />
           </button>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <ProfileButton />
         </div>
       </header>
 

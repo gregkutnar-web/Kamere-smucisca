@@ -18,6 +18,9 @@ import {
   sessionCookie,
 } from "./auth.ts";
 import { handleAlerts, isAlertsPath, startDailyScheduler } from "./alerts.ts";
+import { handleAccount, isAccountPath } from "./accounts.ts";
+import { loadAccounts } from "./accounts-store.ts";
+import { checkStorage } from "./storage.ts";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 3000);
@@ -407,7 +410,9 @@ const server = createServer(async (req, res) => {
 
     const alertsRoute = isAlertsPath(url.pathname);
     const alertsMethod = alertsRoute && (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE");
-    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod) {
+    const accountRoute = isAccountPath(url.pathname);
+    const accountMethod = accountRoute && req.method === "POST";
+    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod && !accountMethod) {
       send(res, 405, "Method not allowed");
       return;
     }
@@ -429,6 +434,10 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/health" || url.pathname === "/api/health") {
       sendJson(res, 200, { ok: true, service: "kamere-smucisca" });
+      return;
+    }
+    if (accountRoute) {
+      await handleAccount(req, res, url);
       return;
     }
     if (alertsRoute) {
@@ -464,8 +473,15 @@ const server = createServer(async (req, res) => {
   }
 });
 
-startDailyScheduler();
-
-server.listen(PORT, HOST, () => {
-  console.log(`Smučišča posluša na http://${HOST}:${PORT}`);
-});
+checkStorage()
+  .then(() => loadAccounts())
+  .then(() => {
+    startDailyScheduler();
+    server.listen(PORT, HOST, () => {
+      console.log(`Smučišča posluša na http://${HOST}:${PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.error("[shramba] zagon ni mogoč:", error);
+    process.exit(1);
+  });

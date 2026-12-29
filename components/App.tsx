@@ -16,6 +16,7 @@ import { ThemeToggle, nextKnobCenter, revealTheme } from "./ThemeToggle";
 import { PhotoHeader } from "./PhotoHeader";
 import { ResortPage } from "./ResortPage";
 import { Viewer } from "./Viewer";
+import { ProfileButton, ProfileProvider } from "./Profile";
 import { AlertsProvider, IconBell, IconNews, MyAlerts, NewsPage } from "./Extras";
 
 type TabId = "kamere" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
@@ -238,6 +239,7 @@ export function App() {
         : "Žive slike slovenskih smučišč, hitro in pregledno.";
 
   return (
+    <ProfileProvider goAlerts={() => navigateHome("obvestila")}>
     <AlertsProvider go={(t) => navigateHome(t)}>
     <div className={"app" + (showPhotoHeader ? " app-with-photo-header" : "")}>
       {showPhotoHeader ? (
@@ -254,6 +256,7 @@ export function App() {
                 <IconRefresh />
               </button>
               <ThemeToggle theme={theme} onToggle={toggleTheme} />
+              <ProfileButton />
             </>
           }
         />
@@ -328,6 +331,7 @@ export function App() {
                     <IconRefresh />
                   </button>
                   <ThemeToggle theme={theme} onToggle={toggleTheme} />
+                  <ProfileButton />
                 </div>
               </header>
             )}
@@ -454,5 +458,6 @@ export function App() {
 
     </div>
     </AlertsProvider>
+    </ProfileProvider>
   );
 }

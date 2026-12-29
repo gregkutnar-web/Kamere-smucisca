@@ -31,3 +31,7 @@ npm start
 Namestitev uporabi Nixpacks. Ukaza sta `npm run build` in `npm start`. Preverjanje zdravja je na `/health`.
 
 Javne slike ARSO so prosto dostopne. Ob vsaki kameri je naveden vir.
+
+## Profili in trajna shramba
+
+Profili (e-pošta in geslo) in obvestila so shranjeni v datotekah `profili.json` in `obvestila.json` v mapi `DATA_DIR` (lokalno `./data`). Na Railway je `DATA_DIR=/data`, kjer je priklopljen trajni disk. Gesla so zgoščena s scrypt, seje trajajo 90 dni. Ponastavitve pozabljenega gesla še ni.

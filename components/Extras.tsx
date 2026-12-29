@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { resortById, resorts } from "@/lib/catalog";
 import { resortUrl } from "@/lib/resorts";
 import { normalizeSearch } from "@/lib/format";
+import { ProfileBanner, useProfile } from "./Profile";
 import { IconArrowRight, IconClose, IconSnowflake, IconSocial, IconSun } from "./icons";
 
 function Svg({ children, size = 20, fill = "none" }: { children: ReactNode; size?: number; fill?: string }) {
@@ -70,25 +71,55 @@ function readBackup(): Alert[] {
   }
 }
 
-function writeBackup(list: Alert[]) {
+function dropBackup() {
   try {
-    localStorage.setItem(BACKUP_KEY, JSON.stringify(list));
+    localStorage.removeItem(BACKUP_KEY);
   } catch {
-    // Shramba v brskalniku ni na voljo; velja strežnik.
+    // Shramba v brskalniku ni na voljo.
   }
 }
 
-async function api(method: string, path: string, body?: unknown): Promise<{ alerts: Alert[] }> {
+type AlertsReply = { alerts: Alert[]; scope: string };
+
+async function api(method: string, path: string, body?: unknown, scope?: string): Promise<AlertsReply> {
+  const headers: Record<string, string> = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (scope) headers["X-Alerts-Scope"] = scope;
   const response = await fetch(path, {
     method,
     credentials: "same-origin",
     cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = (await response.json().catch(() => ({}))) as { alerts?: Alert[]; error?: string };
-  if (!response.ok) throw new Error(data.error || "Shranjevanje ni uspelo.");
-  return { alerts: data.alerts ?? [] };
+  const data = (await response.json().catch(() => ({}))) as { alerts?: Alert[]; scope?: string; error?: string };
+  if (!response.ok) throw Object.assign(new Error(data.error || "Shranjevanje ni uspelo."), { status: response.status });
+  return { alerts: data.alerts ?? [], scope: data.scope ?? "device" };
+}
+
+/** Enkratna selitev stare varnostne kopije iz brskalnika v trajno shrambo na strežniku. */
+async function migrateBackup(reply: AlertsReply): Promise<AlertsReply> {
+  if (reply.scope !== "device") return reply;
+  const backup = readBackup();
+  let current = reply;
+  if (current.alerts.length === 0) {
+    for (const item of backup) {
+      try {
+        current = await api("POST", "/api/alerts", item, "device");
+      } catch (e) {
+        // Neveljaven zapis preskočimo; ob drugi napaki kopijo obdržimo za naslednjič.
+        if ((e as { status?: number }).status !== 400) return current;
+      }
+    }
+  }
+  dropBackup();
+  return current;
+}
+
+let loading: Promise<AlertsReply> | null = null;
+function loadAlerts(): Promise<AlertsReply> {
+  loading ??= api("GET", "/api/alerts").then(migrateBackup).finally(() => { loading = null; });
+  return loading;
 }
 
 type Ctx = {
@@ -104,34 +135,29 @@ const AlertsCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useAlerts = () => useContext(AlertsCtx);
 
 export function AlertsProvider({ children, go }: { children: ReactNode; go: Ctx["go"] }) {
+  const { ready, version, refresh } = useProfile();
   const [alerts, setAlertsState] = useState<Alert[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-
-  const apply = (list: Alert[]) => {
-    setAlertsState(list);
-    writeBackup(list);
-  };
+  const scope = useRef<string>("device");
 
   useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
+    if (version > 0) {
+      setAlertsState([]);
+      setLoaded(false);
+      setEditing(null);
+    }
     (async () => {
       try {
-        let { alerts: list } = await api("GET", "/api/alerts");
-        const backup = readBackup();
-        // Strežnik na Railway ob ponovni objavi izgubi datoteko; takrat obvestila obnovimo iz varnostne kopije v brskalniku.
-        if (list.length === 0 && backup.length > 0) {
-          for (const item of backup) {
-            try {
-              list = (await api("POST", "/api/alerts", item)).alerts;
-            } catch {
-              // Neveljavnega zapisa ne obnovimo.
-            }
-          }
-        }
-        if (!cancelled) apply(list);
+        if (version > 0 && loading) await loading.catch(() => undefined);
+        const reply = await loadAlerts();
+        if (cancelled) return;
+        scope.current = reply.scope;
+        setAlertsState(reply.alerts);
       } catch {
-        if (!cancelled) setAlertsState(readBackup());
+        if (!cancelled) setAlertsState([]);
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -139,12 +165,21 @@ export function AlertsProvider({ children, go }: { children: ReactNode; go: Ctx[
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ready, version]);
 
-  const save = async (a: Alert) => apply((await api("POST", "/api/alerts", a)).alerts);
-  const remove = async (resortId: string) => apply((await api("DELETE", "/api/alerts/" + encodeURIComponent(resortId))).alerts);
-  const setPaused = async (resortId: string, paused: boolean) =>
-    apply((await api("PATCH", "/api/alerts/" + encodeURIComponent(resortId), { paused })).alerts);
+  const change = async (method: string, path: string, body?: unknown) => {
+    const sent = scope.current;
+    try {
+      const reply = await api(method, path, body, sent);
+      if (reply.scope === scope.current) setAlertsState(reply.alerts);
+    } catch (e) {
+      if ((e as { status?: number }).status === 409) void refresh();
+      throw e;
+    }
+  };
+  const save = (a: Alert) => change("POST", "/api/alerts", a);
+  const remove = (resortId: string) => change("DELETE", "/api/alerts/" + encodeURIComponent(resortId));
+  const setPaused = (resortId: string, paused: boolean) => change("PATCH", "/api/alerts/" + encodeURIComponent(resortId), { paused });
 
   return (
     <AlertsCtx.Provider value={{ alerts, loaded, save, remove, setPaused, open: setEditing, go }}>
@@ -175,8 +210,8 @@ export function ResortBell({ resortId }: { resortId: string }) {
   );
 }
 
-function blank(id: string): Alert {
-  return { resortId: id, snow: true, cm: 10, sun: false, ops: false, useEmail: true, email: "", useSms: false, phone: "", daily: false, dailyTime: "07:00" };
+function blank(id: string, email = ""): Alert {
+  return { resortId: id, snow: true, cm: 10, sun: false, ops: false, useEmail: true, email, useSms: false, phone: "", daily: false, dailyTime: "07:00" };
 }
 
 type PreviewData = { subject: string; html: string; sms: string };
@@ -476,6 +511,8 @@ function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: st
 
 function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => void }) {
   const { alerts, save, remove, go } = useAlerts();
+  const { user, openAuth } = useProfile();
+  const accountEmail = user?.email ?? "";
   const picking = initialId === "novo";
   const morning = initialId === DAILY_ID;
   const startId = picking ? (resorts.find((r) => !alerts.some((a) => a.resortId === r.id))?.id ?? "krvavec") : initialId;
@@ -483,10 +520,10 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
   const existingDaily = morning ? (alerts.find((a) => a.resortId === DAILY_ID) ?? alerts.find((a) => a.daily)) : undefined;
   const existing = morning ? existingDaily : alerts.find((a) => a.resortId === startId);
   const initial: Alert = existing
-    ? { ...existing, dailyResorts: existing.daily ? dailyResortsOf(existing) : existing.dailyResorts }
+    ? { ...existing, email: existing.email || accountEmail, dailyResorts: existing.daily ? dailyResortsOf(existing) : existing.dailyResorts }
     : morning
-      ? { ...blank(DAILY_ID), snow: false, daily: true, dailyResorts: [] }
-      : { ...blank(startId), dailyResorts: [startId] };
+      ? { ...blank(DAILY_ID, accountEmail), snow: false, daily: true, dailyResorts: [] }
+      : { ...blank(startId, accountEmail), dailyResorts: [startId] };
   const [a, setA] = useState<Alert>(initial);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -563,6 +600,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
               {a.useEmail ? <div><span className="ad-spec-label">E-pošta</span><strong>{a.email}</strong></div> : null}
               {a.useSms ? <div><span className="ad-spec-label">SMS</span><strong>+386 {a.phone.replace(/^0/, "")}</strong></div> : null}
             </div>
+            {!user ? <p className="pf-inline">Shranjeno samo za to napravo. <button type="button" className="al-link" onClick={() => { onClose(); openAuth("register"); }}>Shrani v profil</button></p> : null}
             <div className="al-done-actions">
               <button className="primary-btn" onClick={() => { onClose(); go("obvestila"); }}>Moja obvestila</button>
               <button className="hero-secondary-btn" onClick={onClose}>Zapri</button>
@@ -650,6 +688,11 @@ function SendingNote({ compact }: { compact?: boolean }) {
 }
 
 export function MyAlerts({ onOpenResort }: { onOpenResort: (id: string) => void }) {
+  const { version } = useProfile();
+  return <MyAlertsInner key={version} onOpenResort={onOpenResort} />;
+}
+
+function MyAlertsInner({ onOpenResort }: { onOpenResort: (id: string) => void }) {
   const { alerts, loaded, save, remove, setPaused, open } = useAlerts();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Alert | null>(null);
@@ -666,6 +709,7 @@ export function MyAlerts({ onOpenResort }: { onOpenResort: (id: string) => void 
   };
   return (
     <div className="al-page">
+      <ProfileBanner />
       <SendingNote />
       {error ? <p className="al-error" role="alert">{error}</p> : null}
       <div className="al-toolbar">

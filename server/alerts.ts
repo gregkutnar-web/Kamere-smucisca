@@ -1,20 +1,20 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resortById } from "../lib/catalog.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
 import { isSecureRequest, readCookie } from "./auth.ts";
 import { composeDailyDigest, siteOrigin } from "./digest.ts";
+import { currentSession, loadAccounts } from "./accounts-store.ts";
+import { dataFile, readJson, writeJson } from "./storage.ts";
 
 /**
  * Obvestila (alerts): naročnine se shranijo na strežnik v datoteko JSON.
- * Vsaka naprava dobi svoj naključni piškotek, zato vidi samo svoja obvestila.
+ * Prijavljeni imajo obvestila vezana na profil (ključ »u:<id>«).
+ * Neprijavljeni dobijo naključni piškotek naprave, zato vidijo samo obvestila te naprave.
  * Pošiljanje e-pošte/SMS je izklopljeno, dokler ni povezan Resend/Twilio.
  */
 export const ALERTS_COOKIE = "smucisca_obvestila";
-const DATA_DIR = process.env.ALERTS_DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.resolve(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "obvestila.json");
+const DATA_FILE = dataFile("obvestila.json");
 const MAX_PER_OWNER = 30;
 
 export type StoredAlert = {
@@ -61,13 +61,10 @@ function migrate(store: Store) {
 
 async function load(): Promise<Store> {
   if (cache) return cache;
-  try {
-    const raw = await readFile(DATA_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Store;
-    cache = parsed && typeof parsed === "object" && parsed.owners ? parsed : { version: 1, owners: {} };
-  } catch {
-    cache = { version: 1, owners: {} };
-  }
+  const parsed = await readJson<Store>(DATA_FILE);
+  if (parsed && (typeof parsed !== "object" || !parsed.owners)) throw new Error("Neveljavna datoteka obvestil.");
+  if (cache) return cache;
+  cache = parsed ?? { version: 1, owners: {} };
   migrate(cache);
   return cache;
 }
@@ -80,10 +77,12 @@ export function dailyResortsOf(alert: StoredAlert): string[] {
 }
 
 async function save(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  const tmp = DATA_FILE + ".tmp";
-  await writeFile(tmp, JSON.stringify(store, null, 2), "utf8");
-  await rename(tmp, DATA_FILE);
+  try {
+    await writeJson(DATA_FILE, store);
+  } catch (error) {
+    cache = null;
+    throw error;
+  }
 }
 
 function locked<T>(fn: () => Promise<T>): Promise<T> {
@@ -117,15 +116,82 @@ function readBody(req: IncomingMessage, limit = 8192): Promise<string> {
 
 const OWNER_RE = /^[a-f0-9]{32}$/;
 
+const accountOwner = (userId: string) => "u:" + userId;
+
+function deviceOwner(req: IncomingMessage): string | null {
+  let existing: string | undefined;
+  try {
+    existing = readCookie(req, ALERTS_COOKIE);
+  } catch {
+    return null;
+  }
+  return existing && OWNER_RE.test(existing) ? existing : null;
+}
+
 function ownerOf(req: IncomingMessage): { owner: string; isNew: boolean } {
-  const existing = readCookie(req, ALERTS_COOKIE);
-  if (existing && OWNER_RE.test(existing)) return { owner: existing, isNew: false };
+  const existing = deviceOwner(req);
+  if (existing) return { owner: existing, isNew: false };
   return { owner: randomBytes(16).toString("hex"), isNew: true };
+}
+
+export async function deviceAlertCount(req: IncomingMessage): Promise<number> {
+  const device = deviceOwner(req);
+  if (!device) return 0;
+  return ((await load()).owners[device] ?? []).length;
+}
+
+/** Prenese obvestila te naprave v profil. Če profil za isto smučišče že ima obvestilo, obvelja tisto iz profila. */
+export function moveDeviceAlerts(req: IncomingMessage, userId: string): Promise<{ moved: number; skipped: number }> {
+  const device = deviceOwner(req);
+  if (!device) return Promise.resolve({ moved: 0, skipped: 0 });
+  return locked(async () => {
+    const store = await load();
+    const from = store.owners[device] ?? [];
+    if (!from.length) return { moved: 0, skipped: 0 };
+    const owner = accountOwner(userId);
+    const list = [...(store.owners[owner] ?? [])];
+    const rest: StoredAlert[] = [];
+    let moved = 0;
+    let skipped = 0;
+    for (const alert of from) {
+      if (list.some((a) => a.resortId === alert.resortId)) skipped += 1;
+      else if (list.length >= MAX_PER_OWNER) rest.push(alert);
+      else {
+        list.push(alert);
+        moved += 1;
+      }
+    }
+    store.owners[owner] = list;
+    if (rest.length) store.owners[device] = rest;
+    else delete store.owners[device];
+    await save(store);
+    return { moved, skipped };
+  });
+}
+
+export function deleteAccountAlerts(userId: string): Promise<void> {
+  return locked(async () => {
+    const store = await load();
+    const owner = accountOwner(userId);
+    if (!store.owners[owner]) return;
+    delete store.owners[owner];
+    await save(store);
+  });
+}
+
+/** Če je bil profil medtem izbrisan, obvestil ne zapisujemo več. */
+async function ownerGone(owner: string): Promise<boolean> {
+  return owner.startsWith("u:") && !(await loadAccounts()).users[owner.slice(2)];
 }
 
 function ownerCookie(req: IncomingMessage, owner: string): string {
   const secure = isSecureRequest(req) ? "; Secure" : "";
   return `${ALERTS_COOKIE}=${owner}; Path=/; Max-Age=${365 * 24 * 60 * 60}; HttpOnly; SameSite=Lax${secure}`;
+}
+
+/** Piškotek naprave izdamo že ob prvem klicu, da ga poznejši klici ne podvojijo. */
+export function ensureDeviceCookie(req: IncomingMessage): string | undefined {
+  return deviceOwner(req) ? undefined : ownerCookie(req, randomBytes(16).toString("hex"));
 }
 
 function headersOf(req: IncomingMessage): Headers {
@@ -215,6 +281,10 @@ function requestOrigin(req: IncomingMessage): string {
   return siteOrigin(req.headers.host, isSecureRequest(req));
 }
 
+function payloadFor(list: StoredAlert[], scope: string) {
+  return { ...payload(list), scope };
+}
+
 export function isAlertsPath(pathname: string): boolean {
   return pathname === "/api/alerts" || pathname.startsWith("/api/alerts/");
 }
@@ -223,12 +293,20 @@ export function isAlertsPath(pathname: string): boolean {
 export async function handleAlerts(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   if (!isAlertsPath(url.pathname)) return false;
   const method = req.method || "GET";
-  const { owner, isNew } = ownerOf(req);
+  const session = await currentSession(req);
+  const { owner, isNew } = session ? { owner: accountOwner(session.user.id), isNew: false } : ownerOf(req);
+  const scope = session ? session.user.id : "device";
+  const reply = (list: StoredAlert[]) => payloadFor(list, scope);
   const setCookie: Record<string, string> = isNew ? { "Set-Cookie": ownerCookie(req, owner) } : {};
 
   if (method !== "GET" && method !== "HEAD") {
     if (!sameOrigin(req)) {
       json(res, 403, { error: "Zahteva ni dovoljena" });
+      return true;
+    }
+    const expected = req.headers["x-alerts-scope"];
+    if (typeof expected === "string" && expected !== scope) {
+      json(res, 409, { error: "Prijava se je spremenila. Osvežite stran in poskusite znova.", scopeChanged: true });
       return true;
     }
     if (!allowRequest(`alerts:${clientKey(headersOf(req))}`, 60, 60_000)) {
@@ -240,7 +318,7 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
   if (url.pathname === "/api/alerts") {
     if (method === "GET" || method === "HEAD") {
       const store = await load();
-      json(res, 200, payload(store.owners[owner] ?? []), setCookie);
+      json(res, 200, reply(store.owners[owner] ?? []), setCookie);
       return true;
     }
     if (method === "POST") {
@@ -251,8 +329,12 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
         json(res, 400, { error: "Neveljavni podatki" });
         return true;
       }
-      const resortId = typeof body.resortId === "string" ? body.resortId : "";
+      const resortId = typeof body?.resortId === "string" ? body.resortId : "";
       await locked(async () => {
+        if (await ownerGone(owner)) {
+          json(res, 409, { error: "Prijava se je spremenila. Osvežite stran in poskusite znova.", scopeChanged: true });
+          return;
+        }
         const store = await load();
         const list = store.owners[owner] ?? [];
         const index = list.findIndex((a) => a.resortId === resortId);
@@ -271,7 +353,7 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
         }
         store.owners[owner] = list;
         await save(store);
-        json(res, index >= 0 ? 200 : 201, { ...payload(list), alert: cleaned }, setCookie);
+        json(res, index >= 0 ? 200 : 201, { ...reply(list), alert: cleaned }, setCookie);
       });
       return true;
     }
@@ -318,7 +400,7 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
       if (next.length) store.owners[owner] = next;
       else delete store.owners[owner];
       await save(store);
-      json(res, 200, payload(next), setCookie);
+      json(res, 200, reply(next), setCookie);
     });
     return true;
   }
@@ -347,7 +429,7 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
       list[index] = cleaned;
       store.owners[owner] = list;
       await save(store);
-      json(res, 200, { ...payload(list), alert: cleaned }, setCookie);
+      json(res, 200, { ...reply(list), alert: cleaned }, setCookie);
     });
     return true;
   }
