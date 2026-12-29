@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { camerasForResort, liveCameraCount, resortById, resorts } from "@/lib/catalog";
 import { cameraCountLabel } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
-import type { Camera, Resort } from "@/lib/types";
+import { isLiveVideo, type Camera, type Resort } from "@/lib/types";
 import { IconArrowRight } from "./icons";
 
 type Props = {
@@ -189,7 +189,7 @@ export function MapView({ initialResortId, onOpenCamera, onOpenResort }: Props) 
                   {camera.source}
                 </span>
               </span>
-              <span className="badge">{camera.kind === "youtube" ? "V živo" : camera.kind === "external" ? "Odpri ↗" : "Slika"}</span>
+              <span className="badge">{isLiveVideo(camera) ? "V živo" : camera.kind === "external" ? "Odpri ↗" : "Slika"}</span>
             </button>
           ))}
           {selected?.partnerPending ? (

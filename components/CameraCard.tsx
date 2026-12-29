@@ -3,7 +3,7 @@
 import { resortById } from "@/lib/catalog";
 import { refreshedLabel } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
-import type { Camera, CameraStatus } from "@/lib/types";
+import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { IconArrowRight, IconHeart } from "./icons";
 import { LiveImage } from "./LiveImage";
 
@@ -51,6 +51,16 @@ export function CameraCard({
             alt={`${camera.title}, ${camera.view}`}
           />
         ) : null}
+        {camera.kind === "hls" && camera.posterUrl ? (
+          <img
+            className="ready"
+            src={camera.posterUrl}
+            alt={`${camera.title}, ${camera.view}`}
+            loading="lazy"
+            decoding="async"
+          />
+        ) : null}
+        {camera.kind === "hls" ? <span className="live-play card-live-play">Predvajaj v živo</span> : null}
         {camera.kind === "external" ? (
           <div className="partner-visual">
             <strong>{resort?.altitude}</strong>
@@ -64,7 +74,7 @@ export function CameraCard({
           <h2 className="card-title">{camera.title}</h2>
           <p className="card-view">{camera.view}</p>
           <div className="badges">
-            {camera.kind === "youtube" ? <span className="badge live">V živo</span> : null}
+            {isLiveVideo(camera) ? <span className="badge live">V živo</span> : null}
             {camera.kind === "jpeg" && status?.available !== false ? (
               <span className="badge">{refreshedLabel(status?.capturedAt ?? null, now)}</span>
             ) : null}
@@ -92,6 +102,14 @@ export function CameraCard({
             </a>
           </div>
         </>
+      ) : null}
+
+      {camera.kind === "hls" && camera.sourceUrl ? (
+        <p className="partner-note source-credit">
+          <a href={camera.sourceUrl} target="_blank" rel="noopener noreferrer">
+            vir: WhatsUpCams ↗
+          </a>
+        </p>
       ) : null}
 
       {resort && onOpenResort ? (

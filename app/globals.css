@@ -3075,3 +3075,34 @@ html[data-theme="dark"] .live-stat-sep {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* WhatsUpCams HLS predvajalnik */
+.media video.hls-video, .viewer-stage video.hls-video {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #111;
+}
+
+.viewer-stage video.hls-video {
+  object-fit: contain;
+}
+
+.media .live-play.card-live-play {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.source-credit {
+  margin: 0;
+  padding: 0 6px 4px;
+  font-size: 13px;
+}
+
+.source-credit a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

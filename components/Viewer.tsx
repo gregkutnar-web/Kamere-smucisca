@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { resortById } from "@/lib/catalog";
 import { refreshedLabel } from "@/lib/format";
-import type { Camera, CameraStatus } from "@/lib/types";
+import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { IconClose, IconHeart, IconRefresh } from "./icons";
+import { HlsPlayer } from "./HlsPlayer";
 import { LiveImage } from "./LiveImage";
 
 type Props = {
@@ -40,7 +41,7 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
   }, [onClose]);
 
   function onPointerDown(event: PointerEvent) {
-    if ((event.target as HTMLElement).closest("button, a, iframe")) return;
+    if ((event.target as HTMLElement).closest("button, a, iframe, video")) return;
     startY.current = event.clientY;
     startT.current = performance.now();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -109,6 +110,16 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
               <LiveImage cameraId={camera.id} alt={`${camera.title}, ${camera.view}`} refreshToken={refreshToken} />
             )
           ) : null}
+          {camera.kind === "hls" && camera.hlsUrl ? (
+            playLive ? (
+              <HlsPlayer src={camera.hlsUrl} poster={camera.posterUrl} title={`${camera.title} ${camera.view}`} />
+            ) : (
+              <button className="live-poster" onClick={() => setPlayLive(true)} aria-label="Predvajaj prenos v živo">
+                {camera.posterUrl ? <img src={camera.posterUrl} alt="" /> : null}
+                <span className="live-play">Predvajaj v živo</span>
+              </button>
+            )
+          ) : null}
           {camera.kind === "youtube" && camera.youtubeId ? (
             playLive ? (
               <iframe
@@ -128,7 +139,7 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
         </div>
         <div className="viewer-meta">
           <div className="badges">
-            {camera.kind === "youtube" ? <span className="badge live">V živo</span> : null}
+            {isLiveVideo(camera) ? <span className="badge live">V živo</span> : null}
             {camera.kind === "jpeg" && status?.available !== false ? (
               <span className="badge">{refreshedLabel(status?.capturedAt ?? null, now)}</span>
             ) : null}
@@ -139,6 +150,13 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
             <p className="partner-note">
               <a href={`https://www.youtube.com/watch?v=${camera.youtubeId}`} target="_blank" rel="noopener noreferrer">
                 Odpri prenos na YouTubu ↗
+              </a>
+            </p>
+          ) : null}
+          {camera.kind === "hls" && camera.sourceUrl ? (
+            <p className="partner-note source-credit">
+              <a href={camera.sourceUrl} target="_blank" rel="noopener noreferrer">
+                vir: WhatsUpCams ↗
               </a>
             </p>
           ) : null}

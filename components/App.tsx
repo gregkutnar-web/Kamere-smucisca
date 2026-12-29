@@ -6,7 +6,7 @@ import { readFavorites, writeFavorites } from "@/lib/favorites";
 import { normalizeSearch, refreshedLabel } from "@/lib/format";
 import { parseResortSlug, resortUrl } from "@/lib/resorts";
 import { readTheme, writeTheme, type Theme } from "@/lib/theme";
-import type { Camera, CameraStatus, FilterId } from "@/lib/types";
+import { isLiveVideo, type Camera, type CameraStatus, type FilterId } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
 import { HeaderBanner } from "./HeaderBanner";
 import { IconCamera, IconHeart, IconMap, IconMoon, IconMountain, IconRefresh, IconSearch, IconSun } from "./icons";
@@ -159,7 +159,7 @@ export function App() {
       if (!resort) return false;
       if (tab === "priljubljene" && !favorites.includes(camera.id)) return false;
       if (tab !== "priljubljene") {
-        if (filter === "video" && camera.kind !== "youtube") return false;
+        if (filter === "video" && !isLiveVideo(camera)) return false;
         if (filter === "photo" && camera.kind !== "jpeg") return false;
         if (filter !== "all" && filter !== "video" && filter !== "photo" && resort.region !== filter) return false;
       }
@@ -199,7 +199,7 @@ export function App() {
 
   const showPhotoHeader = !activeResortSlug && tab === "kamere";
 
-  const videoCount = useMemo(() => cameras.filter((camera) => camera.kind === "youtube").length, []);
+  const videoCount = useMemo(() => cameras.filter((camera) => isLiveVideo(camera)).length, []);
   const photoCount = useMemo(() => {
     return cameras.filter((camera) => {
       if (camera.kind !== "jpeg") return false;
@@ -428,7 +428,7 @@ export function App() {
         )}
 
         <p className="footer-note">
-          Javne slike ARSO so prosto dostopne. Ob vsaki kameri je naveden vir. Vremenski podatki: Open-Meteo. Prenosi WhatsUpCams niso vgrajeni brez dovoljenja partnerja.
+          Javne slike ARSO so prosto dostopne. Ob vsaki kameri je naveden vir. Vremenski podatki: Open-Meteo. Prenosi v živo: YouTube in WhatsUpCams, vir je naveden ob vsaki kameri.
         </p>
       </div>
 

@@ -1,6 +1,6 @@
 export type RegionId = "gorenjska" | "pohorje" | "primorska";
 
-export type CameraKind = "jpeg" | "youtube" | "external";
+export type CameraKind = "jpeg" | "youtube" | "hls" | "external";
 
 export type Resort = {
   id: string;
@@ -23,7 +23,18 @@ export type Camera = {
   source: string;
   youtubeId?: string;
   externalUrl?: string;
+  /** Javni HLS tok (WhatsUpCams), ki ga brskalnik naloži neposredno. */
+  hlsUrl?: string;
+  /** Mirujoča sličica za predogled. */
+  posterUrl?: string;
+  /** Stran vira za napis »vir: WhatsUpCams«. */
+  sourceUrl?: string;
 };
+
+/** Kamere z videom v živo (YouTube ali HLS). */
+export function isLiveVideo(camera: Pick<Camera, "kind">): boolean {
+  return camera.kind === "youtube" || camera.kind === "hls";
+}
 
 export type CameraStatus = {
   id: string;
