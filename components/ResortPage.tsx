@@ -17,6 +17,7 @@ import type { Camera, CameraStatus } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
 import { IconNews, ResortBell, ResortNews } from "./Extras";
 import { HeaderBanner } from "./HeaderBanner";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -228,13 +229,7 @@ export function ResortPage({
           <button className="icon-btn" onClick={onRefresh} aria-label="Osveži kamere in vreme">
             <IconRefresh />
           </button>
-          <button
-            className="theme-toggle"
-            onClick={onToggleTheme}
-            aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
-          >
-            {theme === "light" ? <IconMoon /> : <IconSun />}
-          </button>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
       </header>
 

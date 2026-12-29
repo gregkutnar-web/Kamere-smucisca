@@ -2,6 +2,18 @@
 <html lang="sl" data-theme="light">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Shranjen svetli/temni način nastavimo še pred prvim izrisom, da stran ne utripne.
+      (function () {
+        try {
+          if (localStorage.getItem("smucisca:theme") === "dark") {
+            document.documentElement.dataset.theme = "dark";
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute("content", "#1C1C1E");
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />

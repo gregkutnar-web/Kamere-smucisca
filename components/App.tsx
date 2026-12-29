@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { cameras, FILTER_GROUPS, resortById, resorts } from "@/lib/catalog";
 import { readFavorites, writeFavorites } from "@/lib/favorites";
@@ -9,8 +10,9 @@ import { readTheme, writeTheme, type Theme } from "@/lib/theme";
 import { isLiveVideo, type Camera, type CameraStatus, type FilterId } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
 import { HeaderBanner } from "./HeaderBanner";
-import { IconCamera, IconHeart, IconMap, IconMoon, IconMountain, IconRefresh, IconSearch, IconSun } from "./icons";
+import { IconCamera, IconHeart, IconMap, IconMountain, IconRefresh, IconSearch } from "./icons";
 import { MapView } from "./MapView";
+import { ThemeToggle, nextKnobCenter, revealTheme } from "./ThemeToggle";
 import { PhotoHeader } from "./PhotoHeader";
 import { ResortPage } from "./ResortPage";
 import { Viewer } from "./Viewer";
@@ -43,14 +45,13 @@ export function App() {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [refreshToken, setRefreshToken] = useState(() => Date.now());
   const [statuses, setStatuses] = useState<Record<string, CameraStatus>>({});
   const [now, setNow] = useState(() => Date.now());
   const [openCamera, setOpenCamera] = useState<Camera | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const gridAnchorRef = useRef<HTMLDivElement | null>(null);
-  const [wave, setWave] = useState<{ x: number; y: number } | null>(null);
   const filterRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [indicator, setIndicator] = useState({ x: 0, w: 0 });
 
@@ -191,19 +192,14 @@ export function App() {
   }
 
   function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
-    const next = theme === "light" ? "dark" : "light";
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reduced) {
-      setWave({ x: event.clientX, y: event.clientY });
-      window.setTimeout(() => {
-        setTheme(next);
-        writeTheme(next);
-      }, 180);
-      window.setTimeout(() => setWave(null), 520);
-    } else {
-      setTheme(next);
+    const next: Theme = theme === "light" ? "dark" : "light";
+    const origin = nextKnobCenter(event.currentTarget, next);
+    const apply = () => {
+      document.documentElement.dataset.theme = next;
       writeTheme(next);
-    }
+      flushSync(() => setTheme(next));
+    };
+    revealTheme(origin, next, apply);
   }
 
   const showPhotoHeader = !activeResortSlug && tab === "kamere";
@@ -257,13 +253,7 @@ export function App() {
               <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
                 <IconRefresh />
               </button>
-              <button
-                className="theme-toggle"
-                onClick={toggleTheme}
-                aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
-              >
-                {theme === "light" ? <IconMoon /> : <IconSun />}
-              </button>
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
             </>
           }
         />
@@ -337,13 +327,7 @@ export function App() {
                   <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
                     <IconRefresh />
                   </button>
-                  <button
-                    className="theme-toggle"
-                    onClick={toggleTheme}
-                    aria-label={theme === "light" ? "Vklopi temni način" : "Vklopi svetli način"}
-                  >
-                    {theme === "light" ? <IconMoon /> : <IconSun />}
-                  </button>
+                  <ThemeToggle theme={theme} onToggle={toggleTheme} />
                 </div>
               </header>
             )}
@@ -468,19 +452,6 @@ export function App() {
         />
       ) : null}
 
-      {wave ? (
-        <div
-          className="theme-wave"
-          style={{
-            ["--wave-x" as string]: `${wave.x}px`,
-            ["--wave-y" as string]: `${wave.y}px`,
-            background: theme === "light" ? "#1C1C1E" : "#F4F2EF",
-            animation: "wave 520ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards",
-          }}
-        />
-      ) : null}
-
-      <style>{`@keyframes wave { from { clip-path: circle(0 at var(--wave-x) var(--wave-y)); } to { clip-path: circle(150% at var(--wave-x) var(--wave-y)); } }`}</style>
     </div>
     </AlertsProvider>
   );

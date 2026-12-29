@@ -1,0 +1,214 @@
+
+/* ---- Stikalo svetli/temni način (drsnik s soncem/luno) ---- */
+.theme-toggle {
+  --tt-w: 64px;
+  --tt-h: 36px;
+  --tt-pad: 3px;
+  --tt-knob: 30px;
+  position: relative;
+  width: var(--tt-w);
+  min-width: var(--tt-w);
+  height: var(--tt-h);
+  min-height: var(--tt-h);
+  padding: 0 var(--tt-pad);
+  justify-content: flex-start;
+  border-radius: 999px;
+  background: var(--recess);
+  box-shadow: var(--shadow-press);
+  color: var(--ink);
+  overflow: visible;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-toggle:active {
+  transform: none;
+}
+
+/* Večja površina za dotik (44px), brez spremembe videza. */
+.theme-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
+}
+
+.theme-knob {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tt-knob);
+  height: var(--tt-knob);
+  border-radius: 50%;
+  background: var(--card-strong);
+  box-shadow: var(--shadow-light), 3px 4px 10px rgba(92, 82, 70, 0.18);
+  color: #6f6ae6;
+  transform: translateX(0);
+  transition: background 300ms ease;
+  view-transition-name: theme-knob;
+}
+
+html[data-theme="dark"] .theme-knob {
+  transform: translateX(calc(var(--tt-w) - 2 * var(--tt-pad) - var(--tt-knob)));
+  background: #3a3a3e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: #8f8af5;
+}
+
+html[data-theme="dark"] .theme-toggle {
+  background: #141416;
+  box-shadow: inset 3px 3px 8px rgba(0, 0, 0, 0.5), inset -2px -2px 6px rgba(255, 255, 255, 0.03);
+}
+
+.theme-icon {
+  display: block;
+  overflow: visible;
+}
+
+.theme-icon-rotor,
+.theme-icon-rays,
+.theme-icon-cut,
+.theme-icon-core {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+
+.theme-icon-rotor {
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: rotate(0deg);
+}
+
+.theme-icon-rays {
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+  transform: scale(1);
+  opacity: 1;
+}
+
+.theme-icon-cut {
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate(18px, -18px);
+}
+
+.theme-icon-core {
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(0.62);
+}
+
+html[data-theme="dark"] .theme-icon-rotor {
+  transform: rotate(40deg);
+}
+
+html[data-theme="dark"] .theme-icon-rays {
+  transform: scale(0.2) rotate(60deg);
+  opacity: 0;
+  transition: transform 320ms cubic-bezier(0.4, 0, 1, 1), opacity 220ms ease;
+}
+
+html[data-theme="dark"] .theme-icon-cut {
+  transform: translate(3.2px, -2.6px);
+}
+
+html[data-theme="dark"] .theme-icon-core {
+  transform: scale(1);
+}
+
+.photo-header-actions .theme-toggle {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: inset 2px 2px 6px rgba(4, 16, 34, 0.18);
+}
+
+.photo-header-actions .theme-knob {
+  background: #ffffff;
+  color: #6f6ae6;
+}
+
+html[data-theme="dark"] .photo-header-actions .theme-toggle {
+  background: rgba(0, 0, 0, 0.38);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme="dark"] .photo-header-actions .theme-knob {
+  background: #3a3a3e;
+}
+
+/* ---- Krožni prehod med načinoma (View Transitions) ---- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+::view-transition-group(theme-knob) {
+  animation-duration: 500ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 3;
+}
+
+::view-transition-image-pair(theme-knob) {
+  isolation: isolate;
+}
+
+/* Gumb drsi na drugo stran; staro ikono zamenja nova s kratkim prelivom. */
+::view-transition-old(theme-knob) {
+  mix-blend-mode: normal;
+  animation: theme-knob-out 320ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(theme-knob) {
+  mix-blend-mode: normal;
+  animation: theme-knob-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@keyframes theme-knob-out {
+  from { opacity: 1; transform: rotate(0deg) scale(1); }
+  to { opacity: 0; transform: rotate(70deg) scale(0.7); }
+}
+
+@keyframes theme-knob-in {
+  from { opacity: 0; transform: rotate(-70deg) scale(0.7); }
+  to { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+
+html.theme-to-light::view-transition-old(theme-knob) {
+  animation-name: theme-knob-out-rev;
+}
+
+html.theme-to-light::view-transition-new(theme-knob) {
+  animation-name: theme-knob-in-rev;
+}
+
+@keyframes theme-knob-out-rev {
+  from { opacity: 1; transform: rotate(0deg) scale(1); }
+  to { opacity: 0; transform: rotate(-70deg) scale(0.7); }
+}
+
+@keyframes theme-knob-in-rev {
+  from { opacity: 0; transform: rotate(70deg) scale(0.7); }
+  to { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+
+html.theme-revealing,
+html.theme-revealing body {
+  overflow-x: clip;
+}
+
+/* Živa kopija stikala nad posnetkom prehoda, da se gumb in ikona lahko animirata. */
+.theme-toggle-overlay {
+  z-index: 2147483647;
+  overflow: visible;
+}
+.theme-toggle-overlay .theme-knob {
+  view-transition-name: none;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1), background 300ms ease;
+}
+.theme-toggle-source {
+  visibility: hidden;
+}
