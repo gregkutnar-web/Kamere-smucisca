@@ -291,7 +291,14 @@ function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: st
       const above = r.top - 12;
       const width = Math.max(r.width, Math.min(340, window.innerWidth - 24));
       const left = Math.min(Math.max(12, r.left), window.innerWidth - width - 12);
-      if (below >= 260 || below >= above) setPos({ left, width, top: r.bottom + 6, maxHeight: Math.max(200, Math.min(380, below)) });
+      const sideRoom = window.innerWidth - r.right - 18;
+      if (below < 300 && sideRoom >= 300) {
+        // Pod poljem je premalo prostora: odpremo ob strani, da polje z oznakami ostane vidno.
+        const w = Math.min(360, sideRoom);
+        const maxHeight = Math.min(400, window.innerHeight - 24);
+        const top = Math.min(Math.max(12, r.bottom - maxHeight), window.innerHeight - maxHeight - 12);
+        setPos({ left: r.right + 8, width: w, top: Math.max(12, top), maxHeight });
+      } else if (below >= 300 || below >= above) setPos({ left, width, top: r.bottom + 6, maxHeight: Math.max(200, Math.min(380, below)) });
       else setPos({ left, width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.max(200, Math.min(380, above)) });
     };
     place();
