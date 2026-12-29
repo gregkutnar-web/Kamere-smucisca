@@ -28,17 +28,6 @@ export type DigestConditions = {
   fetchedAt: string;
 };
 
-export type Digest = {
-  resortId: string;
-  resortName: string;
-  subject: string;
-  html: string;
-  sms: string;
-  link: string;
-  image: DigestImage | null;
-  conditions: DigestConditions;
-};
-
 export function siteOrigin(reqHost?: string, secure?: boolean): string {
   const env = process.env.PUBLIC_SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? "https://" + process.env.RAILWAY_PUBLIC_DOMAIN : "");
   if (env) return env.replace(/\/+$/, "");
@@ -179,68 +168,109 @@ function timeLabel(): string {
   return new Intl.DateTimeFormat("sl-SI", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Ljubljana" }).format(new Date());
 }
 
-export function renderSms(name: string, c: DigestConditions, link: string): string {
-  if (!c.ok) return `${name} zjutraj: razmere trenutno niso dosegljive. Kamere v živo: ${link}`;
+
+export type DigestSection = { resortId: string; resortName: string; link: string; image: DigestImage | null; conditions: DigestConditions };
+
+export type Digest = {
+  resortIds: string[];
+  resortId: string;
+  resortName: string;
+  subject: string;
+  html: string;
+  sms: string;
+  link: string;
+  image: DigestImage | null;
+  conditions: DigestConditions;
+  sections: DigestSection[];
+};
+
+function smsLine(name: string, c: DigestConditions): string {
+  if (!c.ok) return name + ": razmere niso dosegljive";
   const parts = [
-    c.snowDepthCm !== null ? `sneg ${cm(c.snowDepthCm)}` : null,
-    c.newSnow24hCm !== null ? `nov sneg ${cm(c.newSnow24hCm)}` : null,
     c.temperature !== null ? deg(c.temperature) : null,
     c.weather ? c.weather.toLowerCase() : null,
-    c.wind !== null ? `veter ${Math.round(c.wind)} km/h` : null,
+    c.snowDepthCm !== null ? "sneg " + cm(c.snowDepthCm) : null,
+    c.newSnow24hCm ? "nov sneg " + cm(c.newSnow24hCm) : null,
   ].filter(Boolean);
-  return `${name} zjutraj: ${parts.join(", ")}. Kamere v živo: ${link}`;
+  return name + ": " + parts.join(", ");
+}
+
+/** Kratek SMS: ena vrstica na smučišče in ena povezava na koncu. */
+export function renderSmsMulti(sections: DigestSection[], origin: string): string {
+  const lines = sections.map((s) => smsLine(s.resortName, s.conditions));
+  const link = sections.length === 1 ? sections[0]!.link : origin + "/";
+  return "Jutranje razmere\n" + lines.join("\n") + "\nKamere: " + link;
+}
+
+export function renderSms(name: string, c: DigestConditions, link: string): string {
+  return smsLine(name, c) + "\nKamere: " + link;
+}
+
+function sectionHtml(s: DigestSection, many: boolean): string {
+  const { resortName, link, image, conditions: c } = s;
+  const tile = (label: string, value: string, sub?: string) =>
+    '<td width="50%" style="padding:6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efece7;border-radius:16px;"><tr><td style="padding:14px 16px;">' +
+    '<div style="font-size:12px;color:#5e5a55;font-weight:600;letter-spacing:.02em;">' + esc(label) + "</div>" +
+    '<div style="font-size:22px;color:#1f1e1c;font-weight:700;margin-top:2px;">' + esc(value) + "</div>" +
+    (sub ? '<div style="font-size:12px;color:#5e5a55;margin-top:2px;">' + esc(sub) + "</div>" : "") +
+    "</td></tr></table></td>";
+  const conditions = c.ok
+    ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' +
+      '<tr>' + tile("Temperatura", deg(c.temperature), c.apparent !== null ? "občutek " + deg(c.apparent) : undefined) + tile("Vreme", c.weather ?? "–", c.wind !== null ? "veter " + Math.round(c.wind) + " km/h" : undefined) + "</tr>" +
+      '<tr>' + tile("Višina snega", cm(c.snowDepthCm), c.elevation !== null ? "model za " + c.elevation + " m n. v." : undefined) + tile("Nov sneg (24 h)", cm(c.newSnow24hCm)) + "</tr>" +
+      "</table>" +
+      '<p style="margin:10px 6px 0;font-size:14px;line-height:1.5;color:#5e5a55;">Danes: ' + esc((c.todayWeather ?? "–").toLowerCase()) + ", od " + esc(deg(c.todayMin)) + " do " + esc(deg(c.todayMax)) + (c.todaySnowCm ? ", napovedan sneg " + esc(cm(c.todaySnowCm)) : "") + (c.sunrise ? ", sončni vzhod ob " + esc(c.sunrise) : "") + ".</p>"
+    : '<p style="margin:0 6px;font-size:15px;line-height:1.5;color:#5e5a55;">Vremenskih razmer trenutno ni bilo mogoče pridobiti. Poglejte kamero v živo.</p>';
+
+  const imageBlock = image
+    ? '<a href="' + esc(link) + '" style="display:block;text-decoration:none;">' +
+      '<img src="' + esc(image.url) + '" width="552" alt="' + esc(resortName + " – " + image.view) + '" style="display:block;width:100%;max-width:552px;height:auto;border-radius:20px;border:0;" />' +
+      "</a>" +
+      '<p style="margin:8px 4px 0;font-size:12px;color:#5e5a55;">' + esc(image.view) + " · " + (image.kind === "video" ? "sličica kamere v živo" : "zadnja slika kamere") + " · vir: " + esc(image.source) + "</p>"
+    : "";
+
+  const heading = many
+    ? '<tr><td style="padding:' + "22px 24px 0" + ';"><div style="border-top:1px solid #e3dfd8;padding-top:18px;"><h2 style="margin:0;font-size:22px;line-height:1.2;color:#1f1e1c;">' + esc(resortName) + "</h2></div></td></tr>"
+    : "";
+  return (
+    heading +
+    (image ? '<tr><td style="padding:16px 24px 4px;">' + imageBlock + "</td></tr>" : "") +
+    '<tr><td style="padding:14px 18px 4px;">' + conditions + "</td></tr>" +
+    '<tr><td align="center" style="padding:18px 24px 6px;">' +
+    '<a href="' + esc(link) + '" style="display:inline-block;background:#0071e3;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:13px 26px;border-radius:999px;">▶ ' + (many ? esc(resortName) + ": kamere v živo" : "Poglej kamere v živo") + "</a>" +
+    "</td></tr>" +
+    '<tr><td align="center" style="padding:2px 24px ' + (many ? "14px" : "24px") + ';"><a href="' + esc(link) + '" style="font-size:13px;color:#0055b3;">' + esc(link.replace(/^https?:\/\//, "")) + "</a></td></tr>"
+  );
+}
+
+export function renderEmailMulti(sections: DigestSection[]): string {
+  const many = sections.length > 1;
+  const names = sections.map((s) => s.resortName);
+  const title = many ? "Jutranje razmere na smučiščih" : (names[0] ?? "") + " zjutraj";
+  const preheader = sections.map((s) => smsLine(s.resortName, s.conditions)).join(" · ");
+  return '<!doctype html>\n<html lang="sl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' + esc(title) + "</title></head>\n" +
+    '<body style="margin:0;padding:0;background:#f4f2ef;font-family:-apple-system,BlinkMacSystemFont,\'SF Pro Display\',\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;">\n' +
+    '<div style="display:none;max-height:0;overflow:hidden;">' + esc(preheader) + "</div>\n" +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2ef;"><tr><td align="center" style="padding:24px 12px;">\n' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fbfaf8;border-radius:28px;overflow:hidden;">\n' +
+    '  <tr><td style="padding:26px 24px 6px;">\n' +
+    '    <div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0055b3;">Jutranje obvestilo · ' + esc(dateLabel()) + "</div>\n" +
+    '    <h1 style="margin:6px 0 0;font-size:28px;line-height:1.15;color:#1f1e1c;">' + esc(title) + "</h1>\n" +
+    '    <p style="margin:6px 0 0;font-size:14px;color:#5e5a55;">Razmere ob ' + esc(timeLabel()) + (many ? " · " + esc(names.join(", ")) : "") + "</p>\n" +
+    "  </td></tr>\n" +
+    sections.map((s) => sectionHtml(s, many)).join("\n") + "\n" +
+    '  <tr><td style="padding:16px 24px;background:#efece7;font-size:12px;line-height:1.5;color:#5e5a55;">\n' +
+    "    To sporočilo prejemate, ker ste na strani Smučišča vklopili »Vsak dan zjutraj« za " + esc(names.join(", ")) + ". Nastavitve spremenite ali se odjavite v razdelku Moja obvestila.<br>\n" +
+    "    Vreme: Open-Meteo (modelska ocena).\n" +
+    "  </td></tr>\n" +
+    "</table>\n</td></tr></table>\n</body></html>";
 }
 
 export function renderEmail(d: { resortName: string; link: string; image: DigestImage | null; c: DigestConditions; origin: string }): string {
-  const { resortName, link, image, c } = d;
-  const tile = (label: string, value: string, sub?: string) =>
-    `<td width="50%" style="padding:6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efece7;border-radius:16px;"><tr><td style="padding:14px 16px;">
-      <div style="font-size:12px;color:#5e5a55;font-weight:600;letter-spacing:.02em;">${esc(label)}</div>
-      <div style="font-size:22px;color:#1f1e1c;font-weight:700;margin-top:2px;">${esc(value)}</div>
-      ${sub ? `<div style="font-size:12px;color:#5e5a55;margin-top:2px;">${esc(sub)}</div>` : ""}
-    </td></tr></table></td>`;
-  const conditions = c.ok
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-        <tr>${tile("Temperatura", deg(c.temperature), c.apparent !== null ? "občutek " + deg(c.apparent) : undefined)}${tile("Vreme", c.weather ?? "–", c.wind !== null ? "veter " + Math.round(c.wind) + " km/h" : undefined)}</tr>
-        <tr>${tile("Višina snega", cm(c.snowDepthCm), c.elevation !== null ? "model za " + c.elevation + " m n. v." : undefined)}${tile("Nov sneg (24 h)", cm(c.newSnow24hCm))}</tr>
-      </table>
-      <p style="margin:10px 6px 0;font-size:14px;line-height:1.5;color:#5e5a55;">Danes: ${esc((c.todayWeather ?? "–").toLowerCase())}, od ${esc(deg(c.todayMin))} do ${esc(deg(c.todayMax))}${c.todaySnowCm ? ", napovedan sneg " + esc(cm(c.todaySnowCm)) : ""}${c.sunrise ? ", sončni vzhod ob " + esc(c.sunrise) : ""}.</p>`
-    : `<p style="margin:0 6px;font-size:15px;line-height:1.5;color:#5e5a55;">Vremenskih razmer trenutno ni bilo mogoče pridobiti. Poglejte kamero v živo.</p>`;
-
-  const imageBlock = image
-    ? `<a href="${esc(link)}" style="display:block;text-decoration:none;">
-        <img src="${esc(image.url)}" width="552" alt="${esc(resortName + " – " + image.view)}" style="display:block;width:100%;max-width:552px;height:auto;border-radius:20px;border:0;" />
-      </a>
-      <p style="margin:8px 4px 0;font-size:12px;color:#5e5a55;">${esc(image.view)} · ${image.kind === "video" ? "sličica kamere v živo" : "zadnja slika kamere"} · vir: ${esc(image.source)}</p>`
-    : "";
-
-  return `<!doctype html>
-<html lang="sl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(resortName)} zjutraj</title></head>
-<body style="margin:0;padding:0;background:#f4f2ef;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<div style="display:none;max-height:0;overflow:hidden;">${esc(renderSms(resortName, c, "").replace(/ Kamere v živo: $/, ""))}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2ef;"><tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fbfaf8;border-radius:28px;overflow:hidden;">
-  <tr><td style="padding:26px 24px 6px;">
-    <div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0055b3;">Jutranje obvestilo · ${esc(dateLabel())}</div>
-    <h1 style="margin:6px 0 0;font-size:28px;line-height:1.15;color:#1f1e1c;">${esc(resortName)} zjutraj</h1>
-    <p style="margin:6px 0 0;font-size:14px;color:#5e5a55;">Razmere ob ${esc(timeLabel())}</p>
-  </td></tr>
-  ${image ? `<tr><td style="padding:16px 24px 4px;">${imageBlock}</td></tr>` : ""}
-  <tr><td style="padding:14px 18px 4px;">${conditions}</td></tr>
-  <tr><td align="center" style="padding:20px 24px 8px;">
-    <a href="${esc(link)}" style="display:inline-block;background:#0071e3;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 28px;border-radius:999px;">▶ Poglej kamere v živo</a>
-  </td></tr>
-  <tr><td align="center" style="padding:4px 24px 24px;"><a href="${esc(link)}" style="font-size:13px;color:#0055b3;">${esc(link.replace(/^https?:\/\//, ""))}</a></td></tr>
-  <tr><td style="padding:16px 24px;background:#efece7;font-size:12px;line-height:1.5;color:#5e5a55;">
-    To sporočilo prejemate, ker ste na strani Smučišča vklopili »Vsak dan zjutraj« za ${esc(resortName)}. Nastavitve spremenite ali se odjavite v razdelku Moja obvestila.<br>
-    Vreme: Open-Meteo (modelska ocena).
-  </td></tr>
-</table>
-</td></tr></table>
-</body></html>`;
+  return renderEmailMulti([{ resortId: "", resortName: d.resortName, link: d.link, image: d.image, conditions: d.c }]);
 }
 
-export async function composeDigest(resortId: string, origin: string): Promise<Digest | null> {
+async function sectionFor(resortId: string, origin: string): Promise<DigestSection | null> {
   const resort = resortById[resortId];
   if (!resort) return null;
   const [conditions, image] = await Promise.all([
@@ -255,15 +285,35 @@ export async function composeDigest(resortId: string, origin: string): Promise<D
       return picked;
     })(),
   ]);
-  const link = origin + resortUrl(resortId);
+  return { resortId, resortName: resort.name, link: origin + resortUrl(resortId), image, conditions };
+}
+
+/** Jutranje obvestilo za eno ali več smučišč: razdelek za vsako smučišče. */
+export async function composeDailyDigest(resortIds: string[], origin: string): Promise<Digest | null> {
+  const ids = [...new Set(resortIds)].filter((id) => resortById[id]);
+  if (!ids.length) return null;
+  const sections = (await Promise.all(ids.map((id) => sectionFor(id, origin)))).filter((s): s is DigestSection => Boolean(s));
+  if (!sections.length) return null;
+  const first = sections[0]!;
+  const names = sections.map((s) => s.resortName);
+  const c = first.conditions;
+  const subject = sections.length === 1
+    ? first.resortName + " zjutraj: " + (c.ok ? [c.weather, deg(c.temperature), c.newSnow24hCm ? "nov sneg " + cm(c.newSnow24hCm) : null].filter(Boolean).join(", ") : "jutranje razmere")
+    : "Jutranje razmere: " + names.join(", ");
   return {
-    resortId,
-    resortName: resort.name,
-    subject: `${resort.name} zjutraj: ${conditions.ok ? [conditions.weather, deg(conditions.temperature), conditions.newSnow24hCm ? "nov sneg " + cm(conditions.newSnow24hCm) : null].filter(Boolean).join(", ") : "jutranje razmere"}`,
-    html: renderEmail({ resortName: resort.name, link, image, c: conditions, origin }),
-    sms: renderSms(resort.name, conditions, link),
-    link,
-    image,
-    conditions,
+    resortIds: sections.map((s) => s.resortId),
+    resortId: first.resortId,
+    resortName: names.join(", "),
+    subject,
+    html: renderEmailMulti(sections),
+    sms: renderSmsMulti(sections, origin),
+    link: first.link,
+    image: first.image,
+    conditions: c,
+    sections,
   };
+}
+
+export async function composeDigest(resortId: string, origin: string): Promise<Digest | null> {
+  return composeDailyDigest([resortId], origin);
 }

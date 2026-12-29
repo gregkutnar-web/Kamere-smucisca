@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resortById } from "../lib/catalog.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
 import { isSecureRequest, readCookie } from "./auth.ts";
-import { composeDigest, siteOrigin } from "./digest.ts";
+import { composeDailyDigest, siteOrigin } from "./digest.ts";
 
 /**
  * Obvestila (alerts): naročnine se shranijo na strežnik v datoteko JSON.
@@ -32,16 +32,32 @@ export type StoredAlert = {
   daily: boolean;
   /** Ura jutranjega obvestila, npr. "07:00". */
   dailyTime: string;
+  /** Smučišča, ki jih pokriva jutranje obvestilo. */
+  dailyResorts?: string[];
   /** Dan (YYYY-MM-DD), ko je bilo jutranje obvestilo nazadnje obdelano. */
   lastDailyDate?: string;
   createdAt: string;
   updatedAt: string;
 };
 
+/** Ključ samostojnega jutranjega obvestila, nastavljenega brez izbranega smučišča. */
+export const DAILY_ID = "jutranje";
+
 type Store = { version: 1; owners: Record<string, StoredAlert[]> };
 
 let cache: Store | null = null;
 let queue: Promise<unknown> = Promise.resolve();
+
+/** Starejše jutranje naročnine za eno smučišče pretvorimo v seznam z enim smučiščem. */
+function migrate(store: Store) {
+  for (const list of Object.values(store.owners)) {
+    for (const alert of list) {
+      if (alert.daily && (!Array.isArray(alert.dailyResorts) || alert.dailyResorts.length === 0) && resortById[alert.resortId]) {
+        alert.dailyResorts = [alert.resortId];
+      }
+    }
+  }
+}
 
 async function load(): Promise<Store> {
   if (cache) return cache;
@@ -52,7 +68,15 @@ async function load(): Promise<Store> {
   } catch {
     cache = { version: 1, owners: {} };
   }
+  migrate(cache);
   return cache;
+}
+
+export function dailyResortsOf(alert: StoredAlert): string[] {
+  if (!alert.daily) return [];
+  const list = Array.isArray(alert.dailyResorts) ? alert.dailyResorts.filter((id) => resortById[id]) : [];
+  if (list.length) return [...new Set(list)];
+  return resortById[alert.resortId] ? [alert.resortId] : [];
 }
 
 async function save(store: Store) {
@@ -127,7 +151,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const DAILY_TIMES = ["06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00"];
 
 function clean(input: unknown, resortId: string, previous?: StoredAlert): StoredAlert | string {
-  if (!resortById[resortId]) return "Neznano smučišče";
+  const standalone = resortId === DAILY_ID;
+  if (!standalone && !resortById[resortId]) return "Neznano smučišče";
   const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const bool = (v: unknown, d = false) => (typeof v === "boolean" ? v : d);
   const snow = bool(b.snow);
@@ -138,8 +163,19 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
   const useSms = bool(b.useSms);
   const email = typeof b.email === "string" ? b.email.trim().slice(0, 200) : "";
   const phone = typeof b.phone === "string" ? b.phone.trim().slice(0, 30) : "";
-  const daily = bool(b.daily);
+  const daily = standalone ? true : bool(b.daily);
   const dailyTime = typeof b.dailyTime === "string" && DAILY_TIMES.includes(b.dailyTime) ? b.dailyTime : "07:00";
+  let dailyResorts: string[] = [];
+  if (daily) {
+    if (Array.isArray(b.dailyResorts)) {
+      dailyResorts = [...new Set(b.dailyResorts.filter((id): id is string => typeof id === "string" && Boolean(resortById[id])))];
+    } else if (Array.isArray(previous?.dailyResorts) && previous!.dailyResorts!.length) {
+      dailyResorts = previous!.dailyResorts!.filter((id) => resortById[id]);
+    } else if (!standalone) {
+      dailyResorts = [resortId];
+    }
+    if (!dailyResorts.length) return "Izberite vsaj eno smučišče za jutranje obvestilo.";
+  }
   if (!snow && !sun && !ops && !daily) return "Izberite vsaj en pogoj ali »Vsak dan zjutraj«.";
   if (!useEmail && !useSms) return "Izberite e-pošto ali SMS.";
   if (useEmail && !EMAIL_RE.test(email)) return "Vpišite veljaven e-poštni naslov.";
@@ -158,6 +194,7 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
     paused: bool(b.paused),
     daily,
     dailyTime,
+    ...(daily ? { dailyResorts } : {}),
     ...(previous?.lastDailyDate ? { lastDailyDate: previous.lastDailyDate } : {}),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
@@ -242,13 +279,17 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
     return true;
   }
 
+  const previewMulti = url.pathname === "/api/alerts/preview";
   const preview = url.pathname.match(/^\/api\/alerts\/preview\/([a-z0-9-]{2,40})$/);
-  if (preview) {
+  if (preview || previewMulti) {
+    const ids = previewMulti
+      ? (url.searchParams.get("resorts") || "").split(",").map((x) => x.trim()).filter(Boolean)
+      : [preview![1]!];
     if (method !== "GET" && method !== "HEAD") {
       json(res, 405, { error: "Method not allowed" });
       return true;
     }
-    const digest = await composeDigest(preview[1]!, requestOrigin(req));
+    const digest = await composeDailyDigest(ids, requestOrigin(req));
     if (!digest) {
       json(res, 404, { error: "Neznano smučišče" });
       return true;
@@ -385,7 +426,7 @@ export async function runDailyScheduler(): Promise<number> {
   const status = sendingStatus();
   const origin = siteOrigin();
   for (const item of due) {
-    const digest = await composeDigest(item.alert.resortId, origin);
+    const digest = await composeDailyDigest(dailyResortsOf(item.alert), origin);
     if (!digest) continue;
     const channels: string[] = [];
     if (item.alert.useEmail) channels.push("e-pošta " + mask(item.alert.email));

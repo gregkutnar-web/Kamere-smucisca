@@ -140,3 +140,14 @@
 .al-preview-mail iframe{display:block;width:100%;height:min(720px,70dvh);border:0;background:#f4f2ef}
 .al-preview-sms{margin:.25rem 0}
 @media (max-width:420px){.al-seg.al-times{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* ── Izbor smučišč za jutranje obvestilo ── */
+.al-resorts{display:flex;flex-direction:column;gap:.5rem;padding:.25rem 0 .25rem}
+.al-resorts-label{margin:.25rem 0 0;font-size:.8125rem;font-weight:650;color:var(--ink)}
+.al-resorts-label span{color:var(--muted);font-weight:500}
+.al-resorts-region{margin:0 0 .3rem;font-size:.6875rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.al-chips{display:flex;flex-wrap:wrap;gap:6px}
+.al-chip{display:inline-flex;align-items:center;gap:.3rem;min-height:36px;padding:0 .75rem;border-radius:999px;background:var(--card);border:1.5px solid transparent;font-size:.8125rem;font-weight:620;color:var(--ink);box-shadow:var(--shadow-light),var(--shadow-dark)}
+.al-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);box-shadow:none}
+.al-toolbar-btns{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.al-morning{gap:.4rem}
