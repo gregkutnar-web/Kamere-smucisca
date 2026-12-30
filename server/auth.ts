@@ -176,7 +176,7 @@ export function loginPage(options: { next: string; error?: string; status?: "unc
       .lead { margin: 0 0 24px; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
       form { display: grid; gap: 10px; text-align: left; }
       label { font-size: 0.8125rem; font-weight: 600; color: var(--muted); padding-left: 4px; }
-      input[type="password"] {
+      input#geslo {
         width: 100%;
         min-height: 50px;
         padding: 0 16px;
