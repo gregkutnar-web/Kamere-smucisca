@@ -75,18 +75,25 @@ export function safeNextPath(value: string | null | undefined): string {
 }
 
 export function loginPage(options: { next: string; error?: string; status?: "unconfigured" }): string {
-  const error = options.error
-    ? `<p class="error" role="alert">${options.error}</p>`
-    : "";
   const form =
     options.status === "unconfigured"
       ? `<p class="error" role="alert">Geslo še ni nastavljeno. Stran je zaklenjena.</p>`
       : `<form method="post" action="/prijava" autocomplete="on">
         <input type="hidden" name="next" value="${escapeAttr(options.next)}" />
         <label for="geslo">Geslo</label>
-        <input id="geslo" name="geslo" type="password" autocomplete="current-password" placeholder="Vpiši geslo" required autofocus />
-        ${error}
-        <button type="submit">Vstopi</button>
+        <div class="password-field">
+          <input id="geslo" name="geslo" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Vpiši geslo" required />
+          <button id="geslo-oko" class="password-eye" type="button" aria-label="Pokaži geslo" title="Pokaži geslo" aria-pressed="false" aria-controls="geslo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12Z" />
+              <circle cx="12" cy="12" r="2.75" />
+              <path id="geslo-oko-crta" d="m4.5 4.5 15 15" style="display:none" />
+            </svg>
+          </button>
+        </div>
+        <p id="geslo-napaka" class="error" role="alert" aria-live="assertive">${options.error || ''}</p>
+        <button id="vstopi" type="submit">Vstopi</button>
+        <a id="geslo-naprej" class="continue" hidden>Odpri spletno stran</a>
       </form>`;
 
   return `<!DOCTYPE html>
@@ -196,7 +203,41 @@ export function loginPage(options: { next: string; error?: string; status?: "unc
         box-shadow: 0 10px 20px var(--accent-glow);
       }
       button:active { transform: scale(0.985); }
-      .error { margin: 2px 0 0; padding-left: 4px; color: var(--danger); font-size: 0.875rem; line-height: 1.4; }
+      .password-field { position: relative; }
+      input#geslo { display: block; padding-right: 58px; }
+      .password-eye {
+        position: absolute;
+        top: 50%;
+        right: 3px;
+        transform: translateY(-50%);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        min-height: 44px;
+        height: 44px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--muted);
+        box-shadow: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      .password-eye svg { pointer-events: none; }
+      .password-eye:hover, .password-eye[aria-pressed="true"] { color: var(--accent); }
+      .password-eye:active { transform: translateY(-50%) scale(0.94); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+      .password-eye:focus-visible { outline-offset: -3px; }
+      input#geslo::-ms-reveal, input#geslo::-ms-clear { display: none; }
+      input#geslo:-webkit-autofill { -webkit-text-fill-color: var(--ink); caret-color: var(--ink); }
+      #vstopi:disabled { opacity: 0.65; cursor: progress; }
+      .continue { color: var(--accent); text-align: center; padding: 8px; font-weight: 600; }
+      .error { margin: 2px 0 0; padding-left: 4px; color: var(--danger); font-size: 0.875rem; line-height: 1.4; font-weight: 600; }
+      .error:empty { display: none; }
       .foot { margin: 22px 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
     </style>
   </head>
@@ -209,6 +250,157 @@ export function loginPage(options: { next: string; error?: string; status?: "unc
       ${form}
       <p class="foot">Po vpisu si te naprava zapomni za eno leto.</p>
     </main>
+    <script>
+      (function () {
+        var form = document.querySelector("form");
+        if (!form || !window.fetch || !window.URLSearchParams) return;
+        var input = document.getElementById("geslo");
+        var eye = document.getElementById("geslo-oko");
+        var slash = document.getElementById("geslo-oko-crta");
+        var error = document.getElementById("geslo-napaka");
+        var submit = document.getElementById("vstopi");
+        var link = document.getElementById("geslo-naprej");
+        var busy = false;
+        var done = false;
+        var watchdog = null;
+
+        function target(value) {
+          var next = typeof value === "string" ? value : "/";
+          if (next.charAt(0) !== "/" || next.charAt(1) === "/" || next.indexOf(String.fromCharCode(92)) !== -1) next = "/";
+          try {
+            var url = new URL(next, window.location.origin);
+            if (url.origin !== window.location.origin) return "/";
+            if (!url.hash && window.location.hash) url.hash = window.location.hash;
+            return url.pathname + url.search + url.hash;
+          } catch (e) {
+            return "/";
+          }
+        }
+
+        function showError(message, invalid) {
+          error.textContent = message;
+          if (invalid) {
+            input.setAttribute("aria-invalid", "true");
+            input.setAttribute("aria-describedby", "geslo-napaka");
+          } else {
+            input.removeAttribute("aria-invalid");
+            input.removeAttribute("aria-describedby");
+          }
+        }
+
+        function reset() {
+          busy = false;
+          submit.disabled = false;
+          submit.textContent = "Vstopi";
+          form.removeAttribute("aria-busy");
+        }
+
+        function go(next) {
+          var destination = target(next);
+          done = true;
+          input.blur();
+          link.href = destination;
+          clearTimeout(watchdog);
+          watchdog = setTimeout(function () {
+            link.hidden = false;
+            reset();
+          }, 5000);
+          window.location.replace(destination);
+        }
+
+        if (error.textContent) {
+          input.setAttribute("aria-invalid", "true");
+          input.setAttribute("aria-describedby", "geslo-napaka");
+        }
+
+        eye.addEventListener("click", function () {
+          var shown = input.type === "password";
+          input.type = shown ? "text" : "password";
+          var label = shown ? "Skrij geslo" : "Pokaži geslo";
+          eye.setAttribute("aria-label", label);
+          eye.setAttribute("title", label);
+          eye.setAttribute("aria-pressed", shown ? "true" : "false");
+          slash.style.display = shown ? "" : "none";
+        });
+
+        input.addEventListener("input", function () {
+          if (!busy && input.getAttribute("aria-invalid") === "true") showError("", false);
+        });
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          if (busy) return;
+          if (done) {
+            busy = true;
+            submit.disabled = true;
+            go(link.getAttribute("href") || "/");
+            return;
+          }
+          busy = true;
+          submit.disabled = true;
+          submit.textContent = "Vstopam …";
+          form.setAttribute("aria-busy", "true");
+          showError("", false);
+
+          var body = new URLSearchParams();
+          body.set("geslo", input.value);
+          body.set("next", form.elements.namedItem("next").value || "/");
+          var controller = window.AbortController ? new AbortController() : null;
+          var timeout = setTimeout(function () { if (controller) controller.abort(); }, 15000);
+
+          fetch("/prijava", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            redirect: "error",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+              "Accept": "application/json"
+            },
+            body: body.toString(),
+            signal: controller ? controller.signal : undefined
+          }).then(function (response) {
+            return response.json().then(function (data) {
+              clearTimeout(timeout);
+              if (response.ok && data.ok) {
+                input.type = "password";
+                go(data.next || "/");
+                return;
+              }
+              reset();
+              showError(data.error || "Prijava ni uspela. Poskusi znova.", response.status === 401);
+              if (response.status === 401) {
+                input.focus();
+                input.select();
+              }
+            });
+          }).catch(function () {
+            clearTimeout(timeout);
+            reset();
+            showError("Povezava s strežnikom ni uspela. Preveri internetno povezavo in poskusi znova.", false);
+          });
+        });
+
+        window.addEventListener("pageshow", function (event) {
+          if (!event.persisted) return;
+          clearTimeout(watchdog);
+          reset();
+          fetch("/prijava", {
+            method: "HEAD",
+            credentials: "same-origin",
+            cache: "no-store",
+            redirect: "manual"
+          }).then(function (response) {
+            if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+              go(form.elements.namedItem("next").value || "/");
+            } else {
+              done = false;
+              reset();
+            }
+          }).catch(function () {});
+        });
+      })();
+    <\/script>
   </body>
 </html>`;
 }

@@ -358,22 +358,37 @@ function readBody(req: IncomingMessage, limit = 4096): Promise<string> {
 
 async function handleLogin(req: IncomingMessage, res: ServerResponse) {
   const key = clientKey(headersFrom(req));
+  const json = (req.headers.accept || "").includes("application/json");
   let next = "/";
+  const fail = (status: number, message: string) => {
+    if (json) sendJson(res, status, { ok: false, error: message });
+    else sendLogin(res, status, next, message);
+  };
   try {
     const body = await readBody(req);
     const params = new URLSearchParams(body);
     next = safeNextPath(params.get("next"));
     if (loginBlocked(key)) {
-      sendLogin(res, 429, next, "Preveč napačnih poskusov. Poskusi znova čez nekaj minut.");
+      fail(429, "Preveč napačnih poskusov. Poskusi znova čez nekaj minut.");
       return;
     }
     const candidate = params.get("geslo") ?? "";
     if (!checkPassword(candidate)) {
       noteLoginFailure(key);
-      sendLogin(res, 401, next, "Napačno geslo. Poskusi znova.");
+      fail(401, candidate ? "Napačno geslo. Poskusi znova." : "Vpiši geslo.");
       return;
     }
     loginAttempts.delete(key);
+    if (json) {
+      // The browser opens the destination with a separate GET navigation,
+      // avoiding the form-submission redirect that stalled on iOS.
+      send(res, 200, JSON.stringify({ ok: true, next }), {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Set-Cookie": sessionCookie(req, createSessionToken()),
+      });
+      return;
+    }
     res.writeHead(303, {
       Location: next,
       "Set-Cookie": sessionCookie(req, createSessionToken()),
@@ -381,7 +396,7 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse) {
     });
     res.end();
   } catch {
-    sendLogin(res, 400, next, "Prijava ni uspela. Poskusi znova.");
+    fail(400, "Prijava ni uspela. Poskusi znova.");
   }
 }
 
