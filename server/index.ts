@@ -21,6 +21,7 @@ import { handleAlerts, isAlertsPath, startDailyScheduler } from "./alerts.ts";
 import { handleAccount, isAccountPath } from "./accounts.ts";
 import { loadAccounts } from "./accounts-store.ts";
 import { checkStorage } from "./storage.ts";
+import { resolveClip } from "./clips.ts";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 3000);
@@ -127,7 +128,7 @@ async function handleCamera(req: IncomingMessage, res: ServerResponse, id: strin
   }
 
   send(res, 200, image.bytes, {
-    "Content-Type": "image/jpeg",
+    "Content-Type": image.type ?? "image/jpeg",
     "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
     "X-Captured-At": image.capturedAt ?? "",
   });
@@ -466,6 +467,17 @@ const server = createServer(async (req, res) => {
     const cameraMatch = url.pathname.match(/^\/api\/camera\/([^/]+)$/);
     if (cameraMatch) {
       await handleCamera(req, res, cameraMatch[1] || "", url);
+      return;
+    }
+    const clipMatch = url.pathname.match(/^\/api\/clip\/([a-z0-9-]{2,40})$/);
+    if (clipMatch) {
+      if (!allowRequest(`clip:${clientKey(headersFrom(req))}`, 120, 60_000)) {
+        sendJson(res, 429, { error: "Preveč zahtev" });
+        return;
+      }
+      const clip = await resolveClip(clipMatch[1]!);
+      if (clip) send(res, 302, null, { Location: clip, "Cache-Control": "no-store" });
+      else send(res, 404, null, { "Cache-Control": "no-store" });
       return;
     }
     const weatherMatch = url.pathname.match(/^\/api\/weather\/([^/]+)$/);

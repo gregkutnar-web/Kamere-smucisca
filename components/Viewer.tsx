@@ -8,6 +8,7 @@ import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { IconClose, IconHeart, IconRefresh } from "./icons";
 import { HlsPlayer } from "./HlsPlayer";
 import { LiveImage } from "./LiveImage";
+import { PanoramaViewer } from "./PanoramaViewer";
 
 type Props = {
   camera: Camera;
@@ -88,7 +89,7 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
             <p className="card-view">{camera.view}</p>
           </div>
           <div className="viewer-actions">
-            {camera.kind === "jpeg" ? (
+            {camera.kind === "jpeg" || camera.kind === "panorama" ? (
               <button className="round-btn" onClick={onRefresh} aria-label="Osveži sliko">
                 <IconRefresh />
               </button>
@@ -112,6 +113,7 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
               <LiveImage cameraId={camera.id} alt={`${camera.title}, ${camera.view}`} refreshToken={refreshToken} />
             )
           ) : null}
+          {camera.kind === "panorama" ? <PanoramaViewer key={camera.id} camera={camera} refreshToken={refreshToken} /> : null}
           {camera.kind === "hls" && camera.hlsUrl ? (
             playLive ? (
               <HlsPlayer src={camera.hlsUrl} poster={camera.posterUrl} crop={crop} title={`${camera.title} ${camera.view}`} />
@@ -149,6 +151,8 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
         <div className="viewer-meta">
           <div className="badges">
             {isLiveVideo(camera) ? <span className="badge live">V živo</span> : null}
+            {camera.kind === "panorama" ? <span className="badge pano">Panorama</span> : null}
+            {camera.kind === "panorama" && status?.capturedAt ? <span className="badge">{refreshedLabel(status.capturedAt, now)}</span> : null}
             {camera.kind === "jpeg" && status?.available !== false ? (
               <span className="badge">{refreshedLabel(status?.capturedAt ?? null, now)}</span>
             ) : null}
@@ -162,10 +166,15 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
               </a>
             </p>
           ) : null}
+          {camera.kind !== "hls" && camera.sourceUrl ? (
+            <p className="partner-note source-credit">
+              <a href={camera.sourceUrl} target="_blank" rel="noopener noreferrer">vir: {camera.source.replace(/^vir:\s*/i, "")} ↗</a>
+            </p>
+          ) : null}
           {camera.kind === "hls" && camera.sourceUrl ? (
             <p className="partner-note source-credit">
               <a href={camera.sourceUrl} target="_blank" rel="noopener noreferrer">
-                vir: WhatsUpCams ↗
+                {camera.source} ↗
               </a>
             </p>
           ) : null}

@@ -2,9 +2,9 @@
 
 import { flushSync } from "react-dom";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { cameras, FILTER_GROUPS, resortById, resorts } from "@/lib/catalog";
+import { cameras, FILTER_GROUPS, REGION_FILTERS, resortById, resorts, resortSearchText } from "@/lib/catalog";
 import { readFavorites, writeFavorites } from "@/lib/favorites";
-import { normalizeSearch, refreshedLabel } from "@/lib/format";
+import { normalizeSearch, plural, refreshedLabel } from "@/lib/format";
 import { parseResortSlug, resortUrl } from "@/lib/resorts";
 import { readTheme, writeTheme, type Theme } from "@/lib/theme";
 import { isLiveVideo, type Camera, type CameraStatus, type FilterId } from "@/lib/types";
@@ -54,7 +54,8 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const gridAnchorRef = useRef<HTMLDivElement | null>(null);
   const filterRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [indicator, setIndicator] = useState({ x: 0, w: 0 });
+  const [indicator, setIndicator] = useState({ x: 0, y: 4, w: 0, h: 44, row: "kind" });
+  const [resortPick, setResortPick] = useState<string | null>(null);
 
   useEffect(() => {
     const storedTheme = readTheme();
@@ -141,8 +142,22 @@ export function App() {
     if (activeResortSlug) return;
     const node = filterRefs.current[filter];
     if (!node) return;
-    setIndicator({ x: node.offsetLeft, w: node.offsetWidth });
+    const row = node.closest<HTMLElement>(".filters");
+    const measure = () => setIndicator({ x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight, row: row?.dataset.row ?? "kind" });
+    measure();
+    if (row && row.scrollWidth > row.clientWidth) {
+      row.scrollTo({ left: Math.max(0, node.offsetLeft - (row.clientWidth - node.offsetWidth) / 2), behavior: "smooth" });
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, [filter, tab, activeResortSlug]);
+
+  useEffect(() => setResortPick(null), [filter]);
+
+  const regionResorts = useMemo(
+    () => (REGION_FILTERS.some((item) => item.id === filter) ? resorts.filter((resort) => resort.region === filter) : []),
+    [filter],
+  );
 
   const navigateToResort = useCallback((slug: string) => {
     const targetUrl = resortUrl(slug);
@@ -172,13 +187,15 @@ export function App() {
       if (tab !== "priljubljene") {
         if (filter === "video" && !isLiveVideo(camera)) return false;
         if (filter === "photo" && camera.kind !== "jpeg") return false;
-        if (filter !== "all" && filter !== "video" && filter !== "photo" && resort.region !== filter) return false;
+        if (filter === "panorama" && camera.kind !== "panorama") return false;
+        if (filter !== "all" && filter !== "video" && filter !== "photo" && filter !== "panorama" && resort.region !== filter) return false;
+        if (resortPick && resort.region === filter && resort.id !== resortPick) return false;
       }
       if (!needle) return true;
-      const haystack = normalizeSearch(`${camera.title} ${camera.view} ${resort.name} ${resort.regionLabel} ${camera.source}`);
+      const haystack = normalizeSearch(`${camera.title} ${camera.view} ${resortSearchText(resort)} ${camera.source}`);
       return haystack.includes(needle);
     });
-  }, [favorites, filter, query, tab]);
+  }, [favorites, filter, query, tab, resortPick]);
 
   function toggleFavorite(id: string) {
     setFavorites((current) => {
@@ -206,6 +223,7 @@ export function App() {
   const showPhotoHeader = !activeResortSlug && tab === "kamere";
 
   const videoCount = useMemo(() => cameras.filter((camera) => isLiveVideo(camera)).length, []);
+  const panoCount = useMemo(() => cameras.filter((camera) => camera.kind === "panorama" && statuses[camera.id]?.available !== false).length, [statuses]);
   const photoCount = useMemo(() => {
     return cameras.filter((camera) => {
       if (camera.kind !== "jpeg") return false;
@@ -233,10 +251,10 @@ export function App() {
   const title = tab === "novice" ? "Novice" : tab === "obvestila" ? "Moja obvestila" : tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
   const subtitle = tab === "novice" ? "Sveže objave smučišč, ki najpogosteje poročajo s prog." : tab === "obvestila" ? "Jutranja sporočila o razmerah na izbranih smučiščih." :
     tab === "zemljevid"
-      ? "Smučišča po Sloveniji, s številom kamer."
+      ? "Smučišča v Sloveniji, Avstriji in Italiji, s številom kamer."
       : tab === "priljubljene"
         ? "Kamere, ki jih želite imeti pri roki."
-        : "Žive slike slovenskih smučišč, hitro in pregledno.";
+        : "Žive slike smučišč, hitro in pregledno.";
 
   return (
     <ProfileProvider goAlerts={() => navigateHome("obvestila")}>
@@ -306,12 +324,16 @@ export function App() {
                 </span>
                 <span className="live-stat-sep" aria-hidden="true" />
                 <span className="live-stat">
-                  <strong>{photoCount}</strong>&nbsp;{photoCount === 1 ? "slika" : photoCount === 2 ? "sliki" : photoCount === 3 || photoCount === 4 ? "slike" : "slik"} v živo
+                  <strong>{panoCount}</strong>&nbsp;{plural(panoCount, "panorama", "panorami", "panorame", "panoram")}
+                </span>
+                <span className="live-stat-sep" aria-hidden="true" />
+                <span className="live-stat">
+                  <strong>{photoCount}</strong>&nbsp;{plural(photoCount, "slika", "sliki", "slike", "slik")} v živo
                 </span>
                 <span className="live-stat-sep" aria-hidden="true" />
                 <span className="live-stat">
                   <IconMountain />
-                  <strong>{resorts.length}</strong>&nbsp;{resorts.length === 1 ? "smučišče" : resorts.length === 2 ? "smučišči" : resorts.length === 3 || resorts.length === 4 ? "smučišča" : "smučišč"}
+                  <strong>{resorts.length}</strong>&nbsp;{plural(resorts.length, "smučišče", "smučišči", "smučišča", "smučišč")}
                 </span>
                 <span className="live-stat-sep" aria-hidden="true" />
                 <span className="live-stat live-stat-refresh">
@@ -322,7 +344,7 @@ export function App() {
             ) : showPhotoHeader ? null : (
               <header className="topbar">
                 <div>
-                  <p className="brand-kicker">Slovenija · kamere v živo</p>
+                  <p className="brand-kicker">Slovenija · Avstrija · Italija</p>
                   <h1 className="display">{title}</h1>
                   <p className="subtitle">{subtitle}</p>
                 </div>
@@ -352,27 +374,39 @@ export function App() {
                 </label>
                 )}
                 {tab === "kamere" ? (
-                  <div className="filters" role="tablist" aria-label="Filtri smučišč">
-                    <span className="pill-indicator" style={{ width: indicator.w, transform: `translateX(${indicator.x}px)` }} />
-                    {FILTER_GROUPS.map((group, groupIndex) => (
-                      <Fragment key={group.id}>
-                        {groupIndex > 0 ? <span className="filter-divider" aria-hidden="true" /> : null}
-                        <div className="filter-group" role="group" aria-label={group.label}>
-                          {group.filters.map((item) => (
-                            <button
-                              key={item.id}
-                              ref={(node) => {
-                                filterRefs.current[item.id] = node;
-                              }}
-                              className={`pill ${filter === item.id ? "active" : ""}`}
-                              onClick={() => setFilter(item.id)}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                      </Fragment>
+                  <div className="filter-rows" role="tablist" aria-label="Filtri smučišč">
+                    {(["kind", "region"] as const).map((row) => (
+                      <div key={row} className={`filters filter-row filter-row-${row}`} data-row={row}>
+                        {indicator.row === row ? <span className="pill-indicator" style={{ width: indicator.w, height: indicator.h, transform: `translate(${indicator.x}px, ${indicator.y}px)` }} /> : null}
+                        {FILTER_GROUPS.filter((group) => (group.id === "kind") === (row === "kind")).map((group, groupIndex) => (
+                          <Fragment key={group.id}>
+                            {groupIndex > 0 ? <span className="filter-divider" aria-hidden="true" /> : null}
+                            <div className="filter-group" role="group" aria-label={group.label}>
+                              {group.filters.map((item) => (
+                                <button
+                                  key={item.id}
+                                  ref={(node) => {
+                                    filterRefs.current[item.id] = node;
+                                  }}
+                                  className={`pill ${filter === item.id ? "active" : ""}`}
+                                  onClick={() => setFilter(item.id)}
+                                >
+                                  {item.label}
+                                </button>
+                              ))}
+                            </div>
+                          </Fragment>
+                        ))}
+                      </div>
                     ))}
+                    {regionResorts.length > 1 ? (
+                      <div className="resort-chips" role="group" aria-label="Smučišča v regiji">
+                        <button className={`resort-chip${resortPick ? "" : " active"}`} aria-pressed={!resortPick} onClick={() => setResortPick(null)}>Vsa</button>
+                        {regionResorts.map((resort) => (
+                          <button key={resort.id} className={`resort-chip${resortPick === resort.id ? " active" : ""}`} aria-pressed={resortPick === resort.id} onClick={() => setResortPick(resort.id)}>{resort.name}</button>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -396,7 +430,7 @@ export function App() {
             ) : (
               <>
                 <div className="meta-row">
-                  <span>{visibleCameras.length} prikazanih kamer</span>
+                  <span>{visibleCameras.length} {plural(visibleCameras.length, "prikazana kamera", "prikazani kameri", "prikazane kamere", "prikazanih kamer")}</span>
                   <span>Samodejna osvežitev na 5 min</span>
                 </div>
                 <div className="grid">
@@ -426,7 +460,7 @@ export function App() {
         )}
 
         <p className="footer-note">
-          Javne slike ARSO so prosto dostopne. Ob vsaki kameri je naveden vir. Vremenski podatki: Open-Meteo. Prenosi v živo: YouTube in WhatsUpCams, vir je naveden ob vsaki kameri.
+          Javne slike ARSO so prosto dostopne. Vremenski podatki: Open-Meteo. Prenosi v živo in panorame: YouTube, WhatsUpCams, PanoCloud, feratel, Panomax in drugi ponudniki. Vir je naveden ob vsaki kameri.
         </p>
       </div>
 

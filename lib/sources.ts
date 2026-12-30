@@ -1,4 +1,7 @@
+import { alpsCameras } from "./alps.ts";
+
 export type JpegSource =
+  | { kind: "direct"; url: string; source: string }
   | {
       kind: "arso";
       stationId: string;
@@ -22,6 +25,9 @@ function arso(stationId: string, direction: string, code: string): JpegSource {
 }
 
 export const jpegSources: Record<string, JpegSource> = {
+  ...Object.fromEntries(
+    alpsCameras.filter((camera) => camera.imageUrl).map((camera) => [camera.id, { kind: "direct", url: camera.imageUrl!, source: camera.source.replace(/^vir:\s*/i, "") } as JpegSource]),
+  ),
   "krvavec-s": arso("METEO-1432", "s", "KRVAVEC"),
   "krvavec-w": arso("METEO-1432", "w", "KRVAVEC"),
   "vogel-arso-n": arso("METEO-1481", "n", "VOGEL"),
@@ -49,3 +55,4 @@ export const ARSO_JSON_BASE =
   "https://vreme.arso.gov.si/uploads/probase/www/observ/webcam/json/sl";
 
 export const ALLOWED_IMAGE_HOSTS = new Set(["meteo.arso.gov.si", "vreme.arso.gov.si", "www.vogel.si", "vogel.si"]);
+for (const camera of alpsCameras) if (camera.imageUrl) ALLOWED_IMAGE_HOSTS.add(new URL(camera.imageUrl).hostname);

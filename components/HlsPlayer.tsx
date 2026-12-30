@@ -31,21 +31,29 @@ export function HlsPlayer({ src, poster, title, crop }: Props) {
       video.play().catch(() => undefined);
     };
 
+    // Vgrajeni predvajalnik v Chromu nekaterih prenosov ne zmore; takrat poskusimo še s hls.js.
+    const onError = () => {
+      video.removeEventListener("error", onError);
+      if (cancelled) return;
+      if (typeof MediaSource === "undefined") {
+        setFailed(true);
+        return;
+      }
+      video.removeAttribute("src");
+      video.load();
+      startHlsJs();
+    };
+
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = src;
       video.addEventListener("loadedmetadata", tryPlay, { once: true });
-      const onError = () => setFailed(true);
       video.addEventListener("error", onError);
       tryPlay();
-      return () => {
-        cancelled = true;
-        video.removeEventListener("error", onError);
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-      };
+    } else {
+      startHlsJs();
     }
 
+    function startHlsJs() {
     import("hls.js")
       .then(({ default: Hls }) => {
         if (cancelled) return;
@@ -60,16 +68,36 @@ export function HlsPlayer({ src, poster, title, crop }: Props) {
           if (data.fatal) setFailed(true);
         });
         instance.loadSource(src);
-        instance.attachMedia(video);
+        instance.attachMedia(video!);
       })
       .catch(() => setFailed(true));
+    }
 
     return () => {
       cancelled = true;
-      hls?.destroy();
-      video.pause();
+      video.removeEventListener("error", onError);
+      if (hls) {
+        hls.destroy();
+        video.pause();
+      } else {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
     };
   }, [src]);
+
+  // Ko zavihek ni viden, predvajanje ustavimo.
+  useEffect(() => {
+    const onVisibility = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (document.hidden) video.pause();
+      else video.play().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   if (failed) {
     return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { cameras, FILTER_GROUPS, FILTERS, resortById, resorts } from "@/lib/catalog";
+import { cameras, FILTER_GROUPS, FILTERS, resortById, resorts, resortSearchText } from "@/lib/catalog";
 import { cameraCountLabel, normalizeSearch } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
 import type { FilterId } from "@/lib/types";
@@ -169,7 +169,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
     if (!needle) return [];
     return resorts
       .map((resort) => {
-        const resortHit = normalizeSearch(resort.name + " " + resort.regionLabel + " " + resort.id.replace(/-/g, " ")).includes(needle);
+        const resortHit = normalizeSearch(resortSearchText(resort) + " " + resort.id.replace(/-/g, " ")).includes(needle);
         const resortCameras = cameras.filter((camera) => camera.resortId === resort.id);
         const cameraHits = resortCameras.filter((camera) =>
           normalizeSearch(camera.title + " " + camera.view + " " + camera.source).includes(needle),
@@ -191,7 +191,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
     return cameras.filter((camera) => {
       const resort = resortById[camera.resortId];
       if (!resort) return false;
-      return normalizeSearch(camera.title + " " + camera.view + " " + resort.name + " " + resort.regionLabel + " " + camera.source).includes(needle);
+      return normalizeSearch(camera.title + " " + camera.view + " " + resortSearchText(resort) + " " + camera.source).includes(needle);
     }).length;
   }, [needle]);
 
@@ -301,7 +301,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
           <div className="photo-header-brand">
             <span className="photo-header-brand-dot" aria-hidden="true">S</span>
             <span className="photo-header-brand-name">Kamere smučišč</span>
-            <span className="photo-header-brand-region">Slovenija</span>
+            <span className="photo-header-brand-region">Alpe</span>
           </div>
           <div className="photo-header-actions">{actions}</div>
         </div>
@@ -309,7 +309,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
         <div className="photo-header-content">
           <p className="photo-header-eyebrow">
             <span className="photo-header-live-dot" aria-hidden="true" />
-            V živo · Slovenska smučišča
+            V živo · Slovenija, Avstrija, Italija
           </p>
           <h1 className="photo-header-title">Razmere na smučiščih v živo</h1>
           <p className="photo-header-subtitle">Poiščite smučišče in preverite trenutne slike s kamer.</p>

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { jpegSources } from "./sources";
+import { alpsCameras } from "./alps";
 
 /** Robovi, vrisani v samo sliko kamere, kot delež širine oziroma višine. */
 export type Crop = { aspect: number; left: number; top: number; right: number; bottom: number };
@@ -18,11 +19,13 @@ const CROPS: Record<string, Crop> = {
   "stari-vrh-wuc-4": { aspect: 1296 / 730, left: 0.225, top: 0.14, right: 0.01, bottom: 0.01 },
 };
 
+const ALPS_CROPS: Record<string, Crop> = Object.fromEntries(alpsCameras.filter((c) => c.crop).map((c) => [c.id, c.crop!]));
+
 export function cropFor(cameraId: string, width?: number, height?: number): Crop | undefined {
   if (jpegSources[cameraId]?.kind === "arso") {
     return width === 1023 && height === 520 ? ARSO_CROP : undefined;
   }
-  return CROPS[cameraId];
+  return CROPS[cameraId] ?? ALPS_CROPS[cameraId];
 }
 
 /** Poveča in zamakne sliko tako, da notranji del brez robov prekrije cel okvir. */

@@ -189,7 +189,7 @@ export function MapView({ initialResortId, onOpenCamera, onOpenResort }: Props) 
                   {camera.source}
                 </span>
               </span>
-              <span className="badge">{isLiveVideo(camera) ? "V živo" : camera.kind === "external" ? "Odpri ↗" : "Slika"}</span>
+              <span className="badge">{isLiveVideo(camera) ? "V živo" : camera.kind === "external" ? "Odpri ↗" : camera.kind === "panorama" ? "Panorama" : "Slika"}</span>
             </button>
           ))}
           {selected?.partnerPending ? (

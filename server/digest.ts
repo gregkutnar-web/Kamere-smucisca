@@ -40,12 +40,12 @@ function imageFor(camera: Camera): DigestImage | null {
     return { url: `https://i.ytimg.com/vi/${camera.youtubeId}/maxresdefault_live.jpg`, cameraId: camera.id, view: camera.view, source: "YouTube", kind: "video" };
   }
   if (camera.kind === "hls" && camera.posterUrl) {
-    return { url: camera.posterUrl, cameraId: camera.id, view: camera.view, source: "WhatsUpCams", kind: "video" };
+    return { url: camera.posterUrl, cameraId: camera.id, view: camera.view, source: camera.source.replace(/^vir:\s*/i, ""), kind: "video" };
   }
   const jpeg = jpegSources[camera.id];
-  if (camera.kind === "jpeg" && jpeg) {
-    const url = jpeg.kind === "arso" ? jpeg.stableUrl : jpeg.url;
-    return { url, cameraId: camera.id, view: camera.view, source: jpeg.kind === "arso" ? "ARSO" : "Vogel", kind: "slika" };
+  if ((camera.kind === "jpeg" || camera.kind === "panorama") && jpeg) {
+    const url = camera.digestUrl ?? (jpeg.kind === "arso" ? jpeg.stableUrl : jpeg.url);
+    return { url, cameraId: camera.id, view: camera.view, source: jpeg.kind === "arso" ? "ARSO" : jpeg.kind === "direct" ? jpeg.source : "Vogel", kind: "slika" };
   }
   return null;
 }
@@ -53,7 +53,7 @@ function imageFor(camera: Camera): DigestImage | null {
 /** Najprej sličica kamere z videom v živo, sicer mirujoča kamera (ARSO/Vogel). */
 export function pickDigestImage(resortId: string): DigestImage | null {
   const list = camerasForResort(resortId);
-  const order = [...list.filter((c) => c.kind === "youtube"), ...list.filter((c) => c.kind === "hls"), ...list.filter((c) => c.kind === "jpeg")];
+  const order = [...list.filter((c) => c.kind === "youtube"), ...list.filter((c) => c.kind === "hls"), ...list.filter((c) => c.kind === "panorama" && !c.pan), ...list.filter((c) => c.kind === "jpeg"), ...list.filter((c) => c.kind === "panorama" && c.pan)];
   for (const camera of order) {
     const image = imageFor(camera);
     if (image) return image;

@@ -1,10 +1,12 @@
-export type RegionId = "gorenjska" | "pohorje" | "primorska";
+export type RegionId = "gorenjska" | "pohorje" | "primorska" | "avstrija" | "italija" | "dolomiti";
 
-export type CameraKind = "jpeg" | "youtube" | "hls" | "external";
+export type CameraKind = "jpeg" | "youtube" | "hls" | "panorama" | "external";
 
 export type Resort = {
   id: string;
   name: string;
+  /** Država; brez vrednosti pomeni Slovenijo. */
+  country?: "SI" | "AT" | "IT";
   region: RegionId;
   regionLabel: string;
   altitude: string;
@@ -12,6 +14,8 @@ export type Resort = {
   lng: number;
   livePage?: string;
   partnerPending?: boolean;
+  /** Dodatna imena za iskanje. */
+  keywords?: string;
 };
 
 export type Camera = {
@@ -29,6 +33,19 @@ export type Camera = {
   posterUrl?: string;
   /** Stran vira za napis »vir: WhatsUpCams«. */
   sourceUrl?: string;
+  /** Zunanja slika kamere, ki jo posreduje strežnik. */
+  imageUrl?: string;
+  /** Slika za jutranje obvestilo, kadar je glavna slika preširoka. */
+  digestUrl?: string;
+  /** Panoramski posnetek MP4, ki se osvežuje. */
+  clipUrl?: string;
+  /** feratel kamera; trenutni posnetek poišče strežnik. */
+  feratelId?: string;
+  /** Interaktivni panoramski pregledovalnik. */
+  embedUrl?: string;
+  /** Del široke panorame (od–do, delež širine), čez katerega drsi pogled. */
+  pan?: [number, number];
+  crop?: { aspect: number; left: number; top: number; right: number; bottom: number };
 };
 
 /** Kamere z videom v živo (YouTube ali HLS). */
@@ -42,4 +59,4 @@ export type CameraStatus = {
   capturedAt: string | null;
 };
 
-export type FilterId = "all" | "video" | "photo" | RegionId;
+export type FilterId = "all" | "video" | "panorama" | "photo" | RegionId;

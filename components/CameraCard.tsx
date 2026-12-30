@@ -32,12 +32,13 @@ export function CameraCard({
 }: Props) {
   const resort = resortById[camera.resortId];
   const crop = cropStyle(cropFor(camera.id));
-  const unavailable = camera.kind === "jpeg" && status?.available === false;
+  const still = camera.kind === "jpeg" || camera.kind === "panorama";
+  const unavailable = still && status?.available === false;
 
   return (
     <article className="card">
       <button className="media" onClick={onOpen} aria-label={`Odpri ${camera.title}, ${camera.view}`} style={{ width: "100%", padding: 0, border: 0 }}>
-        {camera.kind === "jpeg" ? (
+        {still ? (
           unavailable ? (
             <div className="unavailable">
               <strong>Slika ni na voljo</strong>
@@ -52,6 +53,8 @@ export function CameraCard({
             className="ready"
             src={`https://i.ytimg.com/vi/${camera.youtubeId}/maxresdefault.jpg`}
             alt={`${camera.title}, ${camera.view}`}
+            loading="lazy"
+            decoding="async"
             onError={(event) => {
               const img = event.currentTarget;
               if (!img.src.includes("mqdefault")) img.src = `https://i.ytimg.com/vi/${camera.youtubeId}/mqdefault.jpg`;
@@ -69,6 +72,9 @@ export function CameraCard({
           />
         ) : null}
         {camera.kind === "hls" ? <span className="live-play card-live-play">Predvajaj v živo</span> : null}
+        {camera.kind === "panorama" && !unavailable && (camera.clipUrl || camera.feratelId || camera.embedUrl) ? (
+          <span className="live-play card-live-play pano-chip">{camera.clipUrl || camera.feratelId ? "Predvajaj panoramo" : "Odpri panoramo"}</span>
+        ) : null}
         {camera.kind === "external" ? (
           <div className="partner-visual">
             <strong>{resort?.altitude}</strong>
@@ -83,10 +89,11 @@ export function CameraCard({
           <p className="card-view">{camera.view}</p>
           <div className="badges">
             {isLiveVideo(camera) ? <span className="badge live">V živo</span> : null}
+            {camera.kind === "panorama" ? <span className="badge pano">Panorama</span> : null}
             {camera.kind === "jpeg" && status?.available !== false ? (
               <span className="badge">{refreshedLabel(status?.capturedAt ?? null, now)}</span>
             ) : null}
-            {camera.kind === "jpeg" && status?.available === false ? <span className="badge">Ni slike</span> : null}
+            {still && status?.available === false ? <span className="badge">Ni slike</span> : null}
             <span className="badge">{camera.source}</span>
             {resort ? <span className="badge">{resort.regionLabel}</span> : null}
           </div>
@@ -118,7 +125,7 @@ export function CameraCard({
       {camera.kind === "hls" && camera.sourceUrl ? (
         <p className="partner-note source-credit">
           <a href={camera.sourceUrl} target="_blank" rel="noopener noreferrer">
-            vir: WhatsUpCams ↗
+            {camera.source} ↗
           </a>
         </p>
       ) : null}

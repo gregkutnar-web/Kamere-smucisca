@@ -15,7 +15,7 @@ import { dataFile, readJson, writeJson } from "./storage.ts";
  */
 export const ALERTS_COOKIE = "smucisca_obvestila";
 const DATA_FILE = dataFile("obvestila.json");
-const MAX_PER_OWNER = 30;
+const MAX_PER_OWNER = 40;
 
 export type StoredAlert = {
   resortId: string;

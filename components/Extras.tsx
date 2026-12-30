@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { resortById, resorts } from "@/lib/catalog";
+import { REGION_FILTERS, resortById, resorts } from "@/lib/catalog";
 import { resortUrl } from "@/lib/resorts";
 import { normalizeSearch } from "@/lib/format";
 import { ProfileBanner, useProfile } from "./Profile";
@@ -27,11 +27,7 @@ export type Alert = { resortId: string; snow: boolean; cm: number; sun: boolean;
 
 /** Ključ samostojnega jutranjega obvestila (nastavljeno iz razdelka Moja obvestila). */
 export const DAILY_ID = "jutranje";
-const REGION_GROUPS: { id: string; label: string }[] = [
-  { id: "gorenjska", label: "Gorenjska" },
-  { id: "pohorje", label: "Pohorje & Štajerska" },
-  { id: "primorska", label: "Primorska & Severna" },
-];
+const REGION_GROUPS: { id: string; label: string }[] = REGION_FILTERS;
 
 function dailyResortsOf(a: Alert): string[] {
   if (!a.daily) return [];
@@ -293,7 +289,7 @@ function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: st
   const uid = "alr";
 
   const needle = normalizeSearch(query.trim());
-  const groups = REGION_GROUPS.map((g) => ({ ...g, list: resorts.filter((r) => r.region === g.id && (!needle || normalizeSearch(r.name).includes(needle))) })).filter((g) => g.list.length);
+  const groups = REGION_GROUPS.map((g) => ({ ...g, list: resorts.filter((r) => r.region === g.id && (!needle || normalizeSearch(r.name + " " + (r.keywords ?? "") + " " + g.label).includes(needle))) })).filter((g) => g.list.length);
   const flat = groups.flatMap((g) => g.list);
 
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...resorts.filter((r) => value.includes(r.id) || r.id === id).map((r) => r.id)]);
@@ -802,6 +798,23 @@ export const FEEDS: Record<string, Feed> = {
   cerkno: { fb: "SCCerkno", page: "Terme in smučišče Hotel Cerkno", embed: true, ig: "terme_in_smucisce_hotel_cerkno" },
   "stari-vrh": { fb: "StariVrh", page: "STC Stari vrh", embed: true },
   "velika-planina": { ig: "velika_planina" },
+  "nassfeld": { fb: "nassfeld", page: "Nassfeld", embed: true, ig: "nassfeld" },
+  "gerlitzen": { fb: "gerlitzen", page: "Gerlitzen Alpe", embed: true, ig: "gerlitzenalpe" },
+  "bad-kleinkirchheim": { fb: "BadKleinkirchheimerBergbahnen", page: "Bad Kleinkirchheimer Bergbahnen", embed: true, ig: "badkleinkirchheimerbergbahnen" },
+  "moelltaler-gletscher": { fb: "molltalergletscher", page: "Mölltaler Gletscher", embed: true, ig: "molltalergletscher" },
+  "kreischberg": { fb: "kreischberg", page: "Kreischberg", embed: true, ig: "kreischberg" },
+  "obertauern": { fb: "obertauern", page: "Obertauern", ig: "obertauern_com" },
+  "tarvisio": { fb: "Tarvisiano", page: "Il Tarvisiano - Gemonese" },
+  "sella-nevea": { fb: "KaninSellaNeveaskiresort", page: "Kanin - Sella Nevea ski resort", embed: true },
+  "zoncolan": { fb: "RavasclettoZoncolanSoleNeve", page: "Ravascletto-Zoncolan Sole&Neve", embed: true },
+  "cortina": { fb: "cortinadampezzo.it", page: "Cortina d'Ampezzo", embed: true, ig: "cortinadampezzo.it" },
+  "val-gardena": { fb: "dolomitesvalgardena", page: "Dolomites Val Gardena", ig: "dolomitesvalgardena" },
+  "alta-badia": { fb: "altabadia.org", page: "Alta Badia", embed: true, ig: "alta_badia_official" },
+  "kronplatz": { fb: "kronplatz", page: "Kronplatz", embed: true, ig: "kronplatz" },
+  "arabba": { fb: "arabbadolomites", page: "Arabba Fodom Dolomites", ig: "arabba_dolomites" },
+  "val-di-fassa": { fb: "ValdiFassa", page: "Val di Fassa", embed: true, ig: "visitvaldifassa" },
+  "madonna-di-campiglio": { fb: "campigliodolomiti", page: "Campiglio Dolomiti", embed: true, ig: "campigliodolomiti" },
+  "piancavallo": { fb: "piancavallofvg", page: "Piancavallo FVG" },
 };
 const TOP = ["krvavec", "kranjska-gora", "planica", "rogla", "golte", "cerkno"];
 const fbUrl = (f: Feed) => "https://www.facebook.com/" + f.fb;

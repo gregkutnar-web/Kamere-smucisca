@@ -1,32 +1,52 @@
-import type { Camera, FilterId, Resort } from "./types";
+import type { Camera, FilterId, RegionId, Resort } from "./types";
+import { alpsCameras, alpsResorts } from "./alps.ts";
 
 export type FilterOption = { id: FilterId; label: string };
 
 /** Filtri v dveh skupinah: vrsta prikaza in regije. */
-export const FILTER_GROUPS: { id: "kind" | "region"; label: string; filters: FilterOption[] }[] = [
+export const FILTER_GROUPS: { id: "kind" | "region" | "abroad"; label: string; filters: FilterOption[] }[] = [
   {
     id: "kind",
     label: "Vrsta prikaza",
     filters: [
       { id: "all", label: "Vsa smučišča" },
       { id: "video", label: "Live Video" },
+      { id: "panorama", label: "Panorama" },
       { id: "photo", label: "Live Slika" },
     ],
   },
   {
     id: "region",
-    label: "Regije",
+    label: "Slovenija",
     filters: [
       { id: "gorenjska", label: "Gorenjska" },
       { id: "pohorje", label: "Pohorje & Štajerska" },
       { id: "primorska", label: "Primorska & Severna" },
     ],
   },
+  {
+    id: "abroad",
+    label: "Sosednje države",
+    filters: [
+      { id: "avstrija", label: "Avstrija" },
+      { id: "italija", label: "Italija" },
+      { id: "dolomiti", label: "Dolomiti" },
+    ],
+  },
 ];
+
+export const REGION_FILTERS = FILTER_GROUPS.filter((group) => group.id !== "kind").flatMap((group) => group.filters) as { id: RegionId; label: string }[];
+
+/** Besedilo za iskanje po smučišču: ime, regija, država in druga imena. */
+export function resortSearchText(resort: Resort): string {
+  const group = REGION_FILTERS.find((item) => item.id === resort.region)?.label ?? "";
+  const country = resort.country === "AT" ? "Avstrija" : resort.country === "IT" ? "Italija" : "Slovenija";
+  return [resort.name, resort.regionLabel, group, country, resort.keywords ?? ""].join(" ");
+}
 
 export const FILTERS: FilterOption[] = FILTER_GROUPS.flatMap((group) => group.filters);
 
-export const resorts: Resort[] = [
+const slovenianResorts: Resort[] = [
   {
     id: "krvavec",
     name: "Krvavec",
@@ -198,7 +218,9 @@ export const resorts: Resort[] = [
   },
 ];
 
-export const cameras: Camera[] = [
+export const resorts: Resort[] = [...slovenianResorts.map((resort): Resort => ({ ...resort, country: "SI" })), ...alpsResorts];
+
+const slovenianCameras: Camera[] = [
   {
     id: "kg-ski-arena",
     resortId: "kranjska-gora",
@@ -627,6 +649,8 @@ export const cameras: Camera[] = [
     sourceUrl: "https://www.whatsupcams.com/en/webcams/slovenia/upper-carniola/kamnik/zeleni-rob-velika-planina/",
   },
 ];
+
+export const cameras: Camera[] = [...slovenianCameras, ...alpsCameras];
 
 export const resortById = Object.fromEntries(resorts.map((resort) => [resort.id, resort]));
 export const cameraById = Object.fromEntries(cameras.map((camera) => [camera.id, camera]));

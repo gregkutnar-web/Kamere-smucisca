@@ -53,11 +53,11 @@ export function HeroSection({
   const resortCount = resorts.length;
 
   return (
-    <section className="hero" aria-label="Vstopni pregled slovenskih smučišč">
+    <section className="hero" aria-label="Vstopni pregled smučišč">
       <div className="hero-content">
         <div className="hero-eyebrow">
           <span className="hero-live-dot" aria-hidden="true" />
-          <span>V živo · Slovenska smučišča</span>
+          <span>V živo · Slovenija, Avstrija, Italija</span>
         </div>
 
         <h1 className="hero-title">Razmere na smučiščih v živo</h1>

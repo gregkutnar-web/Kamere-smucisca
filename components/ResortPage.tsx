@@ -177,7 +177,7 @@ export function ResortPage({
         </div>
         <div className="empty">
           <h2>Smučišče ni najdeno</h2>
-          <p>Te strani smučišča ni v katalogu. Izberite eno izmed slovenskih smučišč na vstopni strani.</p>
+          <p>Te strani smučišča ni v katalogu. Izberite eno izmed smučišč na vstopni strani.</p>
           <div style={{ marginTop: "1rem", display: "flex", justifyContent: "center" }}>
             <button type="button" className="primary-btn" onClick={onBack}>
               Nazaj na vsa smučišča
@@ -197,7 +197,8 @@ export function ResortPage({
   }).length;
 
   const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${resort.lat},${resort.lng}`;
-  const otherResorts = resorts.filter((item) => item.id !== resort.id);
+  const others = resorts.filter((item) => item.id !== resort.id);
+  const otherResorts = [...others.filter((item) => item.region === resort.region), ...others.filter((item) => item.region !== resort.region)];
 
   function openPartnerModal(slot: PartnerSlot) {
     setInquiry({
@@ -240,7 +241,7 @@ export function ResortPage({
           <div className="resort-pills">
             <span className="resort-pill accent">
               <IconMountain />
-              <span>{resort.regionLabel}</span>
+              <span>{resort.country === "AT" ? `Avstrija · ${resort.regionLabel}` : resort.region === "italija" ? `Italija · ${resort.regionLabel}` : resort.region === "dolomiti" ? "Italija · Dolomiti" : resort.regionLabel}</span>
             </span>
             <span className="resort-pill">{resort.altitude}</span>
             <span className="resort-pill live">
@@ -472,7 +473,7 @@ export function ResortPage({
         </div>
       </section>
 
-      <section className="resort-directory-section" aria-label="Druga slovenska smučišča">
+      <section className="resort-directory-section" aria-label="Druga smučišča">
         <p className="section-kicker">Razišči naprej</p>
         <div className="resort-directory-strip">
           {otherResorts.map((item) => (
