@@ -723,7 +723,7 @@ function MyAlertsInner({ onOpenResort }: { onOpenResort: (id: string) => void })
       <SendingNote />
       {error ? <p className="al-error" role="alert">{error}</p> : null}
       <div className="al-toolbar">
-        <span className="resort-pill"><IconClock />Preverjanje vsak dan ob 6.00 · Powder alert ob 6.30</span>
+        <span className="resort-pill"><IconClock />Preverjanje vsak dan ob 6.00 in 6.30</span>
         <div className="al-toolbar-btns">
           <button className="hero-secondary-btn al-morning" onClick={() => open(DAILY_ID)}><IconClock />Jutranje obvestilo</button>
           <button className="primary-btn al-add" onClick={() => open("novo")}><IconPlus />Novo obvestilo</button>
