@@ -29,7 +29,7 @@ export type DigestConditions = {
 };
 
 export function siteOrigin(reqHost?: string, secure?: boolean): string {
-  const env = process.env.PUBLIC_SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? "https://" + process.env.RAILWAY_PUBLIC_DOMAIN : "");
+  const env = process.env.APP_URL || process.env.PUBLIC_SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? "https://" + process.env.RAILWAY_PUBLIC_DOMAIN : "");
   if (env) return env.replace(/\/+$/, "");
   if (reqHost) return (secure ? "https://" : "http://") + reqHost;
   return "https://kamere-smucisca-production.up.railway.app";
@@ -243,7 +243,7 @@ function sectionHtml(s: DigestSection, many: boolean): string {
   );
 }
 
-export function renderEmailMulti(sections: DigestSection[]): string {
+export function renderEmailMulti(sections: DigestSection[], unsubscribeUrl?: string): string {
   const many = sections.length > 1;
   const names = sections.map((s) => s.resortName);
   const title = many ? "Jutranje razmere na smučiščih" : (names[0] ?? "") + " zjutraj";
@@ -260,7 +260,7 @@ export function renderEmailMulti(sections: DigestSection[]): string {
     "  </td></tr>\n" +
     sections.map((s) => sectionHtml(s, many)).join("\n") + "\n" +
     '  <tr><td style="padding:16px 24px;background:#efece7;font-size:12px;line-height:1.5;color:#5e5a55;">\n' +
-    "    To sporočilo prejemate, ker ste na strani Smučišča vklopili »Vsak dan zjutraj« za " + esc(names.join(", ")) + ". Nastavitve spremenite ali se odjavite v razdelku Moja obvestila.<br>\n" +
+    "    To sporočilo prejemate, ker ste na strani Smučišča vklopili »Vsak dan zjutraj« za " + esc(names.join(", ")) + ". Nastavitve spremenite v razdelku Moja obvestila." + (unsubscribeUrl ? ' <a href="' + esc(unsubscribeUrl) + '" style="color:#0055b3;">Odjava od obvestil</a>.' : "") + "<br>\n" +
     "    Vreme: Open-Meteo (modelska ocena).\n" +
     "  </td></tr>\n" +
     "</table>\n</td></tr></table>\n</body></html>";
@@ -289,7 +289,7 @@ async function sectionFor(resortId: string, origin: string): Promise<DigestSecti
 }
 
 /** Jutranje obvestilo za eno ali več smučišč: razdelek za vsako smučišče. */
-export async function composeDailyDigest(resortIds: string[], origin: string): Promise<Digest | null> {
+export async function composeDailyDigest(resortIds: string[], origin: string, unsubscribeUrl?: string): Promise<Digest | null> {
   const ids = [...new Set(resortIds)].filter((id) => resortById[id]);
   if (!ids.length) return null;
   const sections = (await Promise.all(ids.map((id) => sectionFor(id, origin)))).filter((s): s is DigestSection => Boolean(s));
@@ -305,7 +305,7 @@ export async function composeDailyDigest(resortIds: string[], origin: string): P
     resortId: first.resortId,
     resortName: names.join(", "),
     subject,
-    html: renderEmailMulti(sections),
+    html: renderEmailMulti(sections, unsubscribeUrl),
     sms: renderSmsMulti(sections, origin),
     link: first.link,
     image: first.image,

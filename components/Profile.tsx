@@ -359,13 +359,46 @@ function checkNew(pw: string, confirm: string): [string, string] | null {
   return null;
 }
 
-const ResetNote = ({ register }: { register?: boolean }) => (
-  <p className="pf-note" role="note"><IconInfo />
-    <span>{register
-      ? "Geslo si dobro zapomnite. Ponastavitev pozabljenega gesla bo na voljo, ko vklopimo pošiljanje e-pošte."
-      : "Ste pozabili geslo? Ponastavitev gesla bo na voljo, ko vklopimo pošiljanje e-pošte."}</span>
-  </p>
-);
+function ForgotPassword({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [done, setDone] = useState("");
+  const f = useForm();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const mail = email.trim();
+    if (!mail) return f.fail("Vpišite e-poštni naslov.", "email");
+    if (!EMAIL_RE.test(mail)) return f.fail("Vpišite veljaven e-poštni naslov, na primer ime@primer.si.", "email");
+    void f.run(async () => {
+      const response = await fetch("/api/account/forgot", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: mail }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+      if (!response.ok) throw new ApiError(data.error || "Zahteve ni bilo mogoče poslati. Poskusite znova.");
+      setDone(data.message || "Če profil s tem e-poštnim naslovom obstaja, smo poslali povezavo za ponastavitev gesla. Preverite tudi mapo z neželeno pošto.");
+    });
+  };
+  if (done) {
+    return (
+      <div className="pf-form">
+        <p className="pf-note" role="status"><IconInfo /><span>{done}</span></p>
+        <button type="button" className="primary-btn pf-submit" onClick={onBack}>Nazaj na prijavo</button>
+      </div>
+    );
+  }
+  return (
+    <form ref={f.form} className="pf-form" noValidate onSubmit={submit}>
+      <p className="pf-note"><IconInfo /><span>Vpišite e-pošto profila. Če profil obstaja, pošljemo povezavo za novo geslo. Povezava velja 1 uro.</span></p>
+      <Field type="email" name="email" label="E-pošta" autoComplete="username" placeholder="ime@primer.si" value={email} error={f.of("email")} onChange={(v) => { setEmail(v); f.clear("email"); }} />
+      {f.general}
+      <button type="submit" className="primary-btn pf-submit" disabled={f.busy}>{f.busy ? "Trenutek …" : "Pošlji povezavo"}</button>
+      <button type="button" className="pf-link" onClick={onBack}>Nazaj na prijavo</button>
+    </form>
+  );
+}
 
 function AuthDialog({ start, deviceAlerts, onClose, onDone }: { start: AuthTab; deviceAlerts: number; onClose: () => void; onDone: (s: AccountState, tab: AuthTab) => void }) {
   const [tab, setTab] = useState<AuthTab>(start);
@@ -373,6 +406,7 @@ function AuthDialog({ start, deviceAlerts, onClose, onDone }: { start: AuthTab; 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [move, setMove] = useState(true);
+  const [forgot, setForgot] = useState(false);
   const f = useForm();
   const id = useId();
   const reg = tab === "register";
@@ -407,6 +441,7 @@ function AuthDialog({ start, deviceAlerts, onClose, onDone }: { start: AuthTab; 
         onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); pick(reg ? "login" : "register", true); } }}>
         {tabBtn("login", "Prijava")}{tabBtn("register", "Registracija")}
       </div>
+      {forgot ? <ForgotPassword initialEmail={email} onBack={() => setForgot(false)} /> : <>
       <div id={id + "panel"} role="tabpanel" aria-labelledby={id + tab}>
         <form key={tab} ref={f.form} className="pf-form" noValidate onSubmit={submit}>
           <Field type="email" name="email" label="E-pošta" autoComplete="username" placeholder="ime@primer.si" value={email} error={f.of("email")} onChange={(v) => { setEmail(v); f.clear("email"); }} />
@@ -422,8 +457,13 @@ function AuthDialog({ start, deviceAlerts, onClose, onDone }: { start: AuthTab; 
           {f.general}
           <button type="submit" className="primary-btn pf-submit" disabled={f.busy}>{f.busy ? "Trenutek …" : reg ? "Ustvari profil" : "Prijava"}</button>
         </form>
-        <ResetNote register={reg} />
+        {reg ? (
+          <p className="pf-note" role="note"><IconInfo /><span>Geslo si dobro zapomnite.</span></p>
+        ) : (
+          <p className="pf-note"><button type="button" className="pf-link" onClick={() => setForgot(true)}>Pozabljeno geslo?</button></p>
+        )}
       </div>
+      </>}
     </Modal>
   );
 }

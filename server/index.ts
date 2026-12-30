@@ -17,7 +17,8 @@ import {
   safeNextPath,
   sessionCookie,
 } from "./auth.ts";
-import { handleAlerts, isAlertsPath, startDailyScheduler } from "./alerts.ts";
+import { handleAlerts, handleUnsubscribeRoute, isAlertsPath, isUnsubscribePath, startDailyScheduler } from "./alerts.ts";
+import { handleReset, isResetPath } from "./reset.ts";
 import { handleAccount, isAccountPath } from "./accounts.ts";
 import { loadAccounts } from "./accounts-store.ts";
 import { checkStorage } from "./storage.ts";
@@ -428,7 +429,9 @@ const server = createServer(async (req, res) => {
     const alertsMethod = alertsRoute && (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE");
     const accountRoute = isAccountPath(url.pathname);
     const accountMethod = accountRoute && req.method === "POST";
-    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod && !accountMethod) {
+    const resetRoute = isResetPath(url.pathname);
+    const unsubRoute = isUnsubscribePath(url.pathname);
+    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod && !accountMethod && !(resetRoute && req.method === "POST") && !(unsubRoute && req.method === "POST")) {
       send(res, 405, "Method not allowed");
       return;
     }
@@ -450,6 +453,14 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/health" || url.pathname === "/api/health") {
       sendJson(res, 200, { ok: true, service: "kamere-smucisca" });
+      return;
+    }
+    if (resetRoute || url.pathname === "/ponastavitev") {
+      await handleReset(req, res, url);
+      return;
+    }
+    if (unsubRoute) {
+      await handleUnsubscribeRoute(req, res, url);
       return;
     }
     if (accountRoute) {

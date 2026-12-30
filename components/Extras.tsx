@@ -243,7 +243,7 @@ function DigestPreview({ resortIds, onClose }: { resortIds: string[]; onClose: (
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Zapri predogled"><IconClose /></button>
         </div>
-        <p className="ad-modal-lead al-lead">Tako bo videti sporočilo z današnjimi razmerami, ko bo pošiljanje vklopljeno.{resortIds.length > 1 ? " Za vsako izbrano smučišče je svoj razdelek." : ""}</p>
+        <p className="ad-modal-lead al-lead">Tako bo videti jutranje sporočilo z današnjimi razmerami.{resortIds.length > 1 ? " Za vsako izbrano smučišče je svoj razdelek." : ""}</p>
         <div className="al-seg al-preview-tabs" role="tablist" aria-label="Vrsta sporočila">
           <button role="tab" aria-selected={tab === "email"} className={tab === "email" ? "on" : ""} onClick={() => setTab("email")}>E-pošta</button>
           <button role="tab" aria-selected={tab === "sms"} className={tab === "sms" ? "on" : ""} onClick={() => setTab("sms")}>SMS</button>
@@ -677,7 +677,7 @@ function SendingNote({ compact }: { compact?: boolean }) {
     <p className={"al-note" + (compact ? " compact" : "")} role="note">
       <IconClock />
       <span>
-        <strong>Obvestila so shranjena.</strong> Pošiljanje po e-pošti in SMS še ni vklopljeno — začelo se bo kmalu. Do takrat vam ni treba storiti ničesar.
+        <strong>Obvestila so shranjena.</strong> Obvestila po e-pošti pošiljamo ob izbranem času. SMS pride kasneje.
       </span>
     </p>
   );

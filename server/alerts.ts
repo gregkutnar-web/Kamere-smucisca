@@ -3,7 +3,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resortById } from "../lib/catalog.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
 import { isSecureRequest, readCookie } from "./auth.ts";
-import { composeDailyDigest, siteOrigin } from "./digest.ts";
+import { composeDailyDigest, fetchConditions, siteOrigin } from "./digest.ts";
+import { emailConfigured, mailShell, sendEmail, button, esc } from "./mail.ts";
+import { handleUnsubscribe, unsubscribeUrl } from "./unsubscribe.ts";
+import { resortUrl } from "../lib/resorts.ts";
 import { currentSession, loadAccounts } from "./accounts-store.ts";
 import { dataFile, readJson, writeJson } from "./storage.ts";
 
@@ -36,6 +39,10 @@ export type StoredAlert = {
   dailyResorts?: string[];
   /** Dan (YYYY-MM-DD), ko je bilo jutranje obvestilo nazadnje obdelano. */
   lastDailyDate?: string;
+  /** Dan, ko je bilo obvestilo o novem snegu nazadnje poslano. */
+  lastSnowDate?: string;
+  /** Dan, ko je bilo obvestilo o soncu nazadnje poslano. */
+  lastSunDate?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -262,13 +269,15 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
     dailyTime,
     ...(daily ? { dailyResorts } : {}),
     ...(previous?.lastDailyDate ? { lastDailyDate: previous.lastDailyDate } : {}),
+    ...(previous?.lastSnowDate ? { lastSnowDate: previous.lastSnowDate } : {}),
+    ...(previous?.lastSunDate ? { lastSunDate: previous.lastSunDate } : {}),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
 }
 
 export function sendingStatus() {
-  const email = Boolean(process.env.RESEND_API_KEY && process.env.ALERTS_FROM_EMAIL);
+  const email = emailConfigured();
   const sms = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM);
   return { email, sms };
 }
@@ -455,13 +464,8 @@ function ljubljanaNow(now = new Date()) {
   return { date: get("year") + "-" + get("month") + "-" + get("day"), time: get("hour") + ":" + get("minute") };
 }
 
-async function sendEmail(to: string, subject: string, html: string): Promise<void> {
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.ALERTS_FROM_EMAIL, to: [to], subject, html }),
-  });
-  if (!response.ok) throw new Error("Resend HTTP " + response.status);
+function minutesOf(time: string): number {
+  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 }
 
 async function sendSms(to: string, text: string): Promise<void> {
@@ -487,7 +491,23 @@ function mask(value: string): string {
   return "…" + value.slice(-3);
 }
 
-/** Poišče jutranja obvestila, ki so danes že na vrsti in še niso bila obdelana. */
+function plainFromHtml(html: string): string {
+  return html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000);
+}
+
+async function markDaily(items: DueItem[], date: string) {
+  await locked(async () => {
+    const store = await load();
+    for (const item of items) {
+      const list = store.owners[item.owner] ?? [];
+      const found = list.find((a) => a.resortId === item.alert.resortId);
+      if (found) found.lastDailyDate = date;
+    }
+    await save(store);
+  });
+}
+
+/** Jutranja obvestila ob izbrani uri. Isti naslov dobi eno sporočilo, tudi če se je naročil večkrat. */
 export async function runDailyScheduler(): Promise<number> {
   const { date, time } = ljubljanaNow();
   const due: DueItem[] = [];
@@ -497,7 +517,7 @@ export async function runDailyScheduler(): Promise<number> {
       for (const alert of list) {
         if (!alert.daily || alert.paused) continue;
         const at = alert.dailyTime || "07:00";
-        const late = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) - (Number(at.slice(0, 2)) * 60 + Number(at.slice(3)));
+        const late = minutesOf(time) - minutesOf(at);
         if (late < 0 || late > 120) continue;
         if (alert.lastDailyDate === date) continue;
         due.push({ owner, alert });
@@ -507,48 +527,210 @@ export async function runDailyScheduler(): Promise<number> {
   if (!due.length) return 0;
   const status = sendingStatus();
   const origin = siteOrigin();
+
+  const groups = new Map<string, DueItem[]>();
   for (const item of due) {
-    const digest = await composeDailyDigest(dailyResortsOf(item.alert), origin);
+    const key = item.alert.useEmail && item.alert.email ? "e:" + item.alert.email.trim().toLowerCase() : "o:" + item.owner + ":" + item.alert.resortId;
+    const list = groups.get(key) ?? [];
+    list.push(item);
+    groups.set(key, list);
+  }
+
+  for (const items of groups.values()) {
+    const first = items[0]!;
+    const resorts = [...new Set(items.flatMap((item) => dailyResortsOf(item.alert)))];
+    const email = first.alert.useEmail ? first.alert.email.trim() : "";
+    const unsub = email ? await unsubscribeUrl(email) : undefined;
+    const digest = await composeDailyDigest(resorts, origin, unsub);
     if (!digest) continue;
-    const channels: string[] = [];
-    if (item.alert.useEmail) channels.push("e-pošta " + mask(item.alert.email));
-    if (item.alert.useSms) channels.push("SMS " + mask(item.alert.phone));
-    const canEmail = status.email && item.alert.useEmail;
-    const canSms = status.sms && item.alert.useSms;
-    if (!canEmail && !canSms) {
-      console.log("[obvestila] jutranje obvestilo " + digest.resortName + " ob " + item.alert.dailyTime + " bi bilo poslano (" + channels.join(", ") + "), pošiljanje je izklopljeno. Zadeva: " + digest.subject);
-    } else {
-      try {
-        if (canEmail) await sendEmail(item.alert.email, digest.subject, digest.html);
-        if (canSms) {
+    const canEmail = Boolean(status.email && email);
+    const smsItems = items.filter((item) => item.alert.useSms);
+    if (!canEmail && !(status.sms && smsItems.length)) {
+      console.log("[obvestila] jutranje obvestilo " + digest.resortName + " bi bilo poslano, pošiljanje e-pošte ni nastavljeno. Zadeva: " + digest.subject);
+      await markDaily(items, date);
+      continue;
+    }
+    try {
+      if (canEmail) {
+        const sent = await sendEmail(email, digest.subject, digest.html, plainFromHtml(digest.html) + (unsub ? "\nOdjava: " + unsub : ""), unsub);
+        if (!sent.ok) throw new Error(sent.reason);
+        console.log("[obvestila] jutranje obvestilo " + digest.resortName + " poslano na " + mask(email));
+      }
+      if (status.sms) {
+        for (const item of smsItems) {
           const phone = item.alert.phone.startsWith("+") ? item.alert.phone : "+386" + item.alert.phone.replace(/^0/, "").replace(/\D/g, "");
           await sendSms(phone, digest.sms);
         }
-        console.log("[obvestila] jutranje obvestilo " + digest.resortName + " poslano (" + channels.join(", ") + ")");
-      } catch (error) {
-        console.error("[obvestila] pošiljanje jutranjega obvestila " + digest.resortName + " ni uspelo:", error);
-        continue;
       }
+    } catch (error) {
+      console.error("[obvestila] pošiljanje jutranjega obvestila " + digest.resortName + " ni uspelo:", error instanceof Error ? error.message : error);
+      continue;
     }
-    await locked(async () => {
-      const store = await load();
-      const list = store.owners[item.owner] ?? [];
-      const found = list.find((a) => a.resortId === item.alert.resortId);
-      if (found) {
-        found.lastDailyDate = date;
-        await save(store);
-      }
-    });
+    await markDaily(items, date);
   }
   return due.length;
+}
+
+async function morningSun(resortId: string): Promise<{ sunny: boolean; label: string } | null> {
+  const resort = resortById[resortId];
+  if (!resort) return null;
+  const endpoint = new URL("https://api.open-meteo.com/v1/forecast");
+  endpoint.searchParams.set("latitude", String(resort.lat));
+  endpoint.searchParams.set("longitude", String(resort.lng));
+  endpoint.searchParams.set("hourly", "weather_code");
+  endpoint.searchParams.set("forecast_days", "1");
+  endpoint.searchParams.set("timezone", "Europe/Ljubljana");
+  try {
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(8000), headers: { Accept: "application/json" } });
+    if (!response.ok) return null;
+    const raw = (await response.json()) as { hourly?: { time?: string[]; weather_code?: number[] } };
+    const times = raw.hourly?.time ?? [];
+    const codes = raw.hourly?.weather_code ?? [];
+    const morning: number[] = [];
+    for (let i = 0; i < times.length; i++) {
+      const hour = Number((times[i] || "").slice(11, 13));
+      if (hour >= 7 && hour <= 11 && typeof codes[i] === "number") morning.push(codes[i]!);
+    }
+    if (!morning.length) return null;
+    const clear = morning.filter((code) => code === 0 || code === 1).length;
+    return { sunny: clear >= Math.ceil(morning.length / 2), label: clear >= Math.ceil(morning.length / 2) ? "Za dopoldne je napovedano jasno ali pretežno jasno nebo." : "Dopoldne ni napovedano jasno nebo." };
+  } catch (error) {
+    console.error("[obvestila] napoved sonca ni dosegljiva:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+function alertHtml(title: string, lead: string, resortName: string, link: string, imageUrl: string | null, unsub: string): string {
+  const image = imageUrl
+    ? '<p><a href="' + esc(link) + '"><img src="' + esc(imageUrl) + '" width="552" alt="' + esc(resortName) + '" style="display:block;width:100%;max-width:552px;height:auto;border-radius:18px;border:0;"></a></p>'
+    : "";
+  const body = "<p>" + esc(lead) + "</p>" + image + button(link, "Poglej kamere v živo");
+  const footer = "To sporočilo prejemate, ker ste vklopili obvestila za " + esc(resortName) + '. <a href="' + esc(unsub) + '" style="color:#0055b3;">Odjava od obvestil</a>.<br>Vreme: Open-Meteo (modelska ocena).';
+  return mailShell(title, body, footer);
+}
+
+async function markField(owner: string, resortId: string, field: "lastSnowDate" | "lastSunDate", date: string) {
+  await locked(async () => {
+    const store = await load();
+    const found = (store.owners[owner] ?? []).find((a) => a.resortId === resortId);
+    if (found) {
+      found[field] = date;
+      await save(store);
+    }
+  });
+}
+
+/** Nov sneg in sonce ob 6.00. Odprtje prog nima vira podatkov, zato ga ne pošiljamo. */
+export async function runConditionAlerts(): Promise<void> {
+  const { date, time } = ljubljanaNow();
+  const nowMin = minutesOf(time);
+  const status = sendingStatus();
+  if (!status.email) return;
+  const origin = siteOrigin();
+  const items: DueItem[] = [];
+  await locked(async () => {
+    const store = await load();
+    for (const [owner, list] of Object.entries(store.owners)) {
+      for (const alert of list) {
+        if (alert.paused || !alert.useEmail || !alert.email) continue;
+        if (alert.snow || alert.sun) items.push({ owner, alert });
+      }
+    }
+  });
+
+  const sentSnow = new Set<string>();
+  const sentSun = new Set<string>();
+
+  for (const item of items) {
+    const alert = item.alert;
+    const email = alert.email.trim().toLowerCase();
+    const resort = resortById[alert.resortId];
+    if (!resort) continue;
+    const link = origin + resortUrl(alert.resortId);
+
+    if (alert.snow && alert.lastSnowDate !== date && nowMin >= 6 * 60) {
+      const conditions = await fetchConditions(alert.resortId);
+      const snow = conditions.ok ? conditions.newSnow24hCm : null;
+      if (snow !== null && snow >= alert.cm) {
+        const dedupe = email + "|" + alert.resortId + "|snow";
+        if (!sentSnow.has(dedupe)) {
+          const unsub = await unsubscribeUrl(alert.email);
+          const digest = await composeDailyDigest([alert.resortId], origin, unsub);
+          const lead = "V zadnjih 24 urah je na smučišču " + resort.name + " zapadlo približno " + String(snow).replace(".", ",") + " cm snega. Vaš prag je " + alert.cm + " cm.";
+          const html = alertHtml("Nov sneg · " + resort.name, lead, resort.name, link, digest?.image?.url ?? null, unsub);
+          const sent = await sendEmail(alert.email, "Nov sneg: " + resort.name, html, lead + "\n" + link + "\nOdjava: " + unsub, unsub);
+          if (!sent.ok) {
+            console.error("[obvestila] obvestilo o novem snegu ni bilo poslano:", sent.reason);
+            continue;
+          }
+          sentSnow.add(dedupe);
+          console.log("[obvestila] nov sneg " + resort.name + " poslan na " + mask(alert.email));
+        }
+        await markField(item.owner, alert.resortId, "lastSnowDate", date);
+      }
+    }
+
+    if (alert.sun && alert.lastSunDate !== date && nowMin >= 6 * 60 && nowMin <= 8 * 60) {
+      const sun = await morningSun(alert.resortId);
+      if (!sun) continue;
+      if (!sun.sunny) {
+        await markField(item.owner, alert.resortId, "lastSunDate", date);
+        continue;
+      }
+      const dedupe = email + "|" + alert.resortId + "|sun";
+      if (!sentSun.has(dedupe)) {
+        const unsub = await unsubscribeUrl(alert.email);
+        const digest = await composeDailyDigest([alert.resortId], origin, unsub);
+        const html = alertHtml("Sonce ob 6.00 · " + resort.name, sun.label, resort.name, link, digest?.image?.url ?? null, unsub);
+        const sent = await sendEmail(alert.email, "Sonce: " + resort.name, html, sun.label + "\n" + link + "\nOdjava: " + unsub, unsub);
+        if (!sent.ok) {
+          console.error("[obvestila] obvestilo o soncu ni bilo poslano:", sent.reason);
+          continue;
+        }
+        sentSun.add(dedupe);
+        console.log("[obvestila] sonce " + resort.name + " poslano na " + mask(alert.email));
+      }
+      await markField(item.owner, alert.resortId, "lastSunDate", date);
+    }
+  }
+}
+
+export async function unsubscribeEmail(email: string): Promise<number> {
+  const key = email.trim().toLowerCase();
+  let count = 0;
+  await locked(async () => {
+    const store = await load();
+    for (const list of Object.values(store.owners)) {
+      for (const alert of list) {
+        if (alert.useEmail && alert.email.trim().toLowerCase() === key) {
+          alert.useEmail = false;
+          alert.email = "";
+          if (!alert.useSms) alert.paused = true;
+          alert.updatedAt = new Date().toISOString();
+          count += 1;
+        }
+      }
+    }
+    if (count) await save(store);
+  });
+  return count;
+}
+
+export function isUnsubscribePath(pathname: string): boolean {
+  return pathname === "/odjava";
+}
+
+export async function handleUnsubscribeRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  await handleUnsubscribe(req, res, url, unsubscribeEmail);
 }
 
 export function startDailyScheduler() {
   const tick = () => {
     runDailyScheduler().catch((error) => console.error("[obvestila] razporejevalnik:", error));
+    runConditionAlerts().catch((error) => console.error("[obvestila] pogoji:", error));
   };
   setTimeout(tick, 15_000);
   setInterval(tick, 60_000);
   const status = sendingStatus();
-  console.log("[obvestila] jutranji razporejevalnik teče; pošiljanje e-pošta=" + (status.email ? "vklopljeno" : "izklopljeno") + ", SMS=" + (status.sms ? "vklopljeno" : "izklopljeno"));
+  console.log("[obvestila] razporejevalnik teče; e-pošta=" + (status.email ? "vklopljena" : "ni nastavljena") + ", SMS=" + (status.sms ? "vklopljen" : "izklopljen"));
 }
