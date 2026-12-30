@@ -6,6 +6,7 @@ import { isSecureRequest, readCookie } from "./auth.ts";
 import { composeDailyDigest, fetchConditions, siteOrigin } from "./digest.ts";
 import { emailConfigured, mailShell, sendEmail, button, esc } from "./mail.ts";
 import { handleUnsubscribe, unsubscribeUrl } from "./unsubscribe.ts";
+import { fetchPowderConditions, isPowder, powderSubject, renderPowderEmail } from "./powder.ts";
 import { resortUrl } from "../lib/resorts.ts";
 import { currentSession, loadAccounts } from "./accounts-store.ts";
 import { dataFile, readJson, writeJson } from "./storage.ts";
@@ -24,6 +25,8 @@ export type StoredAlert = {
   resortId: string;
   snow: boolean;
   cm: number;
+  powder?: boolean;
+  powderCm?: number;
   sun: boolean;
   ops: boolean;
   useEmail: boolean;
@@ -43,6 +46,10 @@ export type StoredAlert = {
   lastSnowDate?: string;
   /** Dan, ko je bilo obvestilo o soncu nazadnje poslano. */
   lastSunDate?: string;
+  /** Dan, ko je bil Powder alert preverjen. */
+  lastPowderDate?: string;
+  /** Dan, ko je bil Powder alert dejansko poslan. */
+  powderSentDate?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -231,6 +238,9 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
   const snow = bool(b.snow);
   const sun = bool(b.sun);
   const ops = bool(b.ops);
+  const powder = standalone ? false : bool(b.powder, previous?.powder ?? false);
+  const wantedPowder = b.powderCm === undefined ? previous?.powderCm : Number(b.powderCm);
+  const powderCm = wantedPowder !== undefined && [10, 20, 30].includes(wantedPowder) ? wantedPowder : 20;
   const cm = [5, 10, 20, 30].includes(Number(b.cm)) ? Number(b.cm) : 10;
   const useEmail = bool(b.useEmail);
   const useSms = bool(b.useSms);
@@ -249,7 +259,7 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
     }
     if (!dailyResorts.length) return "Izberite vsaj eno smučišče za jutranje obvestilo.";
   }
-  if (!snow && !sun && !ops && !daily) return "Izberite vsaj en pogoj ali »Vsak dan zjutraj«.";
+  if (!snow && !powder && !sun && !ops && !daily) return "Izberite vsaj en pogoj ali »Vsak dan zjutraj«.";
   if (!useEmail && !useSms) return "Izberite e-pošto ali SMS.";
   if (useEmail && !EMAIL_RE.test(email)) return "Vpišite veljaven e-poštni naslov.";
   if (useSms && phone.replace(/\D/g, "").length < 8) return "Vpišite veljavno telefonsko številko.";
@@ -258,6 +268,8 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
     resortId,
     snow,
     cm,
+    powder,
+    powderCm,
     sun,
     ops,
     useEmail,
@@ -270,6 +282,8 @@ function clean(input: unknown, resortId: string, previous?: StoredAlert): Stored
     ...(daily ? { dailyResorts } : {}),
     ...(previous?.lastDailyDate ? { lastDailyDate: previous.lastDailyDate } : {}),
     ...(previous?.lastSnowDate ? { lastSnowDate: previous.lastSnowDate } : {}),
+    ...(previous?.lastPowderDate ? { lastPowderDate: previous.lastPowderDate } : {}),
+    ...(previous?.powderSentDate ? { powderSentDate: previous.powderSentDate } : {}),
     ...(previous?.lastSunDate ? { lastSunDate: previous.lastSunDate } : {}),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
@@ -352,17 +366,45 @@ export async function handleAlerts(req: IncomingMessage, res: ServerResponse, ur
           json(res, 400, { error: cleaned });
           return;
         }
-        if (index >= 0) list[index] = cleaned;
-        else {
-          if (list.length >= MAX_PER_OWNER) {
-            json(res, 400, { error: "Doseženo je največje število obvestil." });
+        const next = [...list];
+        if (index >= 0) next[index] = cleaned;
+        else next.unshift(cleaned);
+
+        // Dodatna smučišča za Powder alert shranimo kot ločena obvestila in ohranimo njihove druge nastavitve.
+        const more = cleaned.powder && Array.isArray(body.powderMore)
+          ? [...new Set(body.powderMore.filter((id): id is string => typeof id === "string" && Boolean(resortById[id]) && id !== resortId))]
+          : [];
+        for (const id of more) {
+          const at = next.findIndex((a) => a.resortId === id);
+          const prev = at >= 0 ? next[at] : undefined;
+          const base: Record<string, unknown> = prev && !prev.paused
+            ? { ...prev }
+            : { snow: false, cm: prev?.cm ?? 10, sun: false, ops: false, daily: false };
+          // Dostavo vzamemo iz obrazca, v katerem je uporabnik pravkar vklopil Powder alert.
+          const merged = clean({
+            ...base,
+            powder: true,
+            powderCm: cleaned.powderCm,
+            paused: false,
+            useEmail: cleaned.useEmail || Boolean(prev && !prev.paused && prev.useEmail),
+            email: cleaned.useEmail ? cleaned.email : (prev && !prev.paused ? prev.email : ""),
+            useSms: cleaned.useSms || Boolean(prev && !prev.paused && prev.useSms),
+            phone: cleaned.useSms ? cleaned.phone : (prev && !prev.paused ? prev.phone : ""),
+          }, id, prev);
+          if (typeof merged === "string") {
+            json(res, 400, { error: merged });
             return;
           }
-          list.unshift(cleaned);
+          if (at >= 0) next[at] = merged;
+          else next.unshift(merged);
         }
-        store.owners[owner] = list;
+        if (next.length > MAX_PER_OWNER) {
+          json(res, 400, { error: "Doseženo je največje število obvestil." });
+          return;
+        }
+        store.owners[owner] = next;
         await save(store);
-        json(res, index >= 0 ? 200 : 201, { ...reply(list), alert: cleaned }, setCookie);
+        json(res, index >= 0 ? 200 : 201, { ...reply(next), alert: cleaned }, setCookie);
       });
       return true;
     }
@@ -620,8 +662,145 @@ async function markField(owner: string, resortId: string, field: "lastSnowDate" 
   });
 }
 
+const POWDER_START = 6 * 60 + 30;
+const POWDER_END = 9 * 60;
+const powderRetryAt = new Map<string, number>();
+
+const emailActive = (a: StoredAlert) => !a.paused && a.useEmail && Boolean(a.email);
+const recipientKey = (a: StoredAlert) => a.email.trim().toLowerCase() + "|" + a.resortId;
+
+async function snapshotAlerts(): Promise<DueItem[]> {
+  return locked(async () => {
+    const store = await load();
+    const out: DueItem[] = [];
+    for (const [owner, list] of Object.entries(store.owners)) {
+      for (const alert of list) out.push({ owner, alert: { ...alert } });
+    }
+    return out;
+  });
+}
+
+async function finishPowder(key: string, checked: DueItem[], date: string, sent: boolean): Promise<void> {
+  await locked(async () => {
+    const store = await load();
+    for (const [owner, list] of Object.entries(store.owners)) {
+      for (const alert of list) {
+        const same = emailActive(alert) && recipientKey(alert) === key;
+        const wasChecked = checked.some((item) => item.owner === owner && item.alert.resortId === alert.resortId);
+        if (sent && same) {
+          alert.lastPowderDate = date;
+          alert.powderSentDate = date;
+          // Powder alert vsebuje tudi količino snega, zato istega dne ne pošljemo še obvestila Nov sneg.
+          alert.lastSnowDate = date;
+        } else if (!sent && same && wasChecked && alert.powder) {
+          alert.lastPowderDate = date;
+        }
+      }
+    }
+    await save(store);
+  });
+}
+
+/** Powder alert ob 6.30 po ljubljanskem času: eno sporočilo na jutro, smučišče in prejemnika. */
+async function runPowderAlerts(date: string, nowMin: number): Promise<void> {
+  if (nowMin < POWDER_START || nowMin >= POWDER_END) return;
+  for (const [key, until] of powderRetryAt) {
+    if (!key.startsWith(date + "|") || until <= Date.now()) powderRetryAt.delete(key);
+  }
+  const all = await snapshotAlerts();
+  const groups = new Map<string, DueItem[]>();
+  for (const item of all) {
+    const a = item.alert;
+    if (!emailActive(a) || !a.powder || !resortById[a.resortId]) continue;
+    const key = recipientKey(a);
+    const list = groups.get(key) ?? [];
+    list.push(item);
+    groups.set(key, list);
+  }
+  const origin = siteOrigin();
+  for (const [key, group] of groups) {
+    const pending = group.filter((item) => item.alert.lastPowderDate !== date);
+    if (!pending.length) continue;
+    if (all.some((item) => emailActive(item.alert) && recipientKey(item.alert) === key && item.alert.powderSentDate === date)) {
+      await finishPowder(key, pending, date, true);
+      continue;
+    }
+    const retryKey = date + "|" + key;
+    if ((powderRetryAt.get(retryKey) ?? 0) > Date.now()) continue;
+    const first = pending[0]!.alert;
+    const resort = resortById[first.resortId]!;
+    try {
+      const c = await fetchPowderConditions(first.resortId);
+      if (!c) continue;
+      const eligibleIds = new Set(pending.filter((item) => isPowder(c, item.alert.powderCm ?? 20)).map((item) => item.owner));
+      if (!eligibleIds.size) {
+        await finishPowder(key, pending, date, false);
+        continue;
+      }
+      const eligible = pending.filter((item) => eligibleIds.has(item.owner));
+      const recipient = eligible[0]!.alert.email;
+      const unsub = await unsubscribeUrl(recipient);
+      const digest = await composeDailyDigest([first.resortId], origin, unsub);
+      const link = origin + resortUrl(first.resortId);
+
+      // Prejemnik se je med pripravo sporočila morda odjavil.
+      const fresh = await snapshotAlerts();
+      const still = eligible.filter((item) => fresh.some((f) =>
+        f.owner === item.owner && f.alert.resortId === item.alert.resortId &&
+        emailActive(f.alert) && f.alert.powder && recipientKey(f.alert) === key &&
+        isPowder(c, f.alert.powderCm ?? 20)));
+      if (!still.length) continue;
+
+      const to = still[0]!.alert.email;
+      const unsubscribe = to === recipient ? unsub : await unsubscribeUrl(to);
+      const image = digest?.image;
+      const html = renderPowderEmail({
+        resortName: resort.name, link, imageUrl: image?.url ?? null,
+        imageLabel: image ? image.view + " · " + image.source : undefined,
+        c, unsubscribe,
+      });
+      const subject = powderSubject(resort.name, c);
+      const text = subject + "\nNov sneg v zadnjih 24 urah: " + String(c.snow).replace(".", ",") + " cm\nTemperatura: " +
+        String(c.temperature).replace(".", ",") + " °C\nVeter: " + Math.round(c.wind) + " km/h, sunki do " + Math.round(c.gust) +
+        " km/h\nDopoldne: " + c.morningWeather + (c.sunny ? "\nPršič + sonce." : "") +
+        "\n" + link + "\nOdjava: " + unsubscribe;
+      const sent = await sendEmail(to, subject, html, text, unsubscribe);
+      if (!sent.ok) {
+        powderRetryAt.set(retryKey, Date.now() + 10 * 60_000);
+        console.error("[obvestila] Powder alert ni bil poslan:", sent.reason);
+        continue;
+      }
+      await finishPowder(key, pending, date, true);
+      console.log("[obvestila] Powder alert " + resort.name + " poslan na " + mask(to));
+    } catch (error) {
+      console.error("[obvestila] Powder alert " + resort.name + ":", error instanceof Error ? error.message : error);
+    }
+  }
+}
+
+async function snowGate(alert: StoredAlert, date: string, nowMin: number): Promise<"send" | "wait" | "covered"> {
+  const key = recipientKey(alert);
+  const all = await snapshotAlerts();
+  const same = all.map((item) => item.alert).filter((a) => emailActive(a) && recipientKey(a) === key);
+  if (same.some((a) => a.powderSentDate === date)) return "covered";
+  if (nowMin < POWDER_END && same.some((a) => a.powder && a.lastPowderDate !== date)) return "wait";
+  return "send";
+}
+
+let conditionsRunning = false;
+
 /** Nov sneg in sonce ob 6.00. Odprtje prog nima vira podatkov, zato ga ne pošiljamo. */
 export async function runConditionAlerts(): Promise<void> {
+  if (conditionsRunning) return;
+  conditionsRunning = true;
+  try {
+    await checkConditionAlerts();
+  } finally {
+    conditionsRunning = false;
+  }
+}
+
+async function checkConditionAlerts(): Promise<void> {
   const { date, time } = ljubljanaNow();
   const nowMin = minutesOf(time);
   const status = sendingStatus();
@@ -638,6 +817,7 @@ export async function runConditionAlerts(): Promise<void> {
     }
   });
 
+  await runPowderAlerts(date, nowMin);
   const sentSnow = new Set<string>();
   const sentSun = new Set<string>();
 
@@ -648,7 +828,14 @@ export async function runConditionAlerts(): Promise<void> {
     if (!resort) continue;
     const link = origin + resortUrl(alert.resortId);
 
+    let snowCovered = false;
     if (alert.snow && alert.lastSnowDate !== date && nowMin >= 6 * 60) {
+      // Če je uporabnik za isto smučišče vklopil tudi Powder alert, Nov sneg počaka do 6.30.
+      const gate = await snowGate(alert, date, nowMin);
+      if (gate === "covered") await markField(item.owner, alert.resortId, "lastSnowDate", date);
+      snowCovered = gate !== "send";
+    }
+    if (!snowCovered && alert.snow && alert.lastSnowDate !== date && nowMin >= 6 * 60) {
       const conditions = await fetchConditions(alert.resortId);
       const snow = conditions.ok ? conditions.newSnow24hCm : null;
       if (snow !== null && snow >= alert.cm) {

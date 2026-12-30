@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { REGION_FILTERS, resortById, resorts } from "@/lib/catalog";
 import { resortUrl } from "@/lib/resorts";
@@ -23,7 +23,7 @@ const IconLift = () => <Svg size={18}><path d="M3 6.5 21 3M12 4.8V9" /><rect x="
 const IconPlus = () => <Svg size={18}><path d="M12 5v14M5 12h14" /></Svg>;
 
 /* ---------- Obvestila ---------- */
-export type Alert = { resortId: string; snow: boolean; cm: number; sun: boolean; ops: boolean; useEmail: boolean; email: string; useSms: boolean; phone: string; paused?: boolean; daily?: boolean; dailyTime?: string; dailyResorts?: string[] };
+export type Alert = { resortId: string; snow: boolean; cm: number; powder?: boolean; powderCm?: number; powderMore?: string[]; sun: boolean; ops: boolean; useEmail: boolean; email: string; useSms: boolean; phone: string; paused?: boolean; daily?: boolean; dailyTime?: string; dailyResorts?: string[] };
 
 /** Ključ samostojnega jutranjega obvestila (nastavljeno iz razdelka Moja obvestila). */
 export const DAILY_ID = "jutranje";
@@ -46,6 +46,7 @@ const showTime = (t?: string) => (t || "07:00").replace(/^0/, "").replace(":", "
 function conditions(a: Alert) {
   const out: { icon: ReactNode; label: string }[] = [];
   if (a.snow) out.push({ icon: <IconSnowflake />, label: "Nov sneg " + a.cm + "+ cm" });
+  if (a.powder) out.push({ icon: <IconSnowflake />, label: "Powder alert " + (a.powderCm ?? 20) + "+ cm · ob 6.30" });
   if (a.sun) out.push({ icon: <IconSun />, label: "Sonce ob 6.00" });
   if (a.ops) out.push({ icon: <IconLift />, label: "Sprememba obratovanja" });
   if (a.daily) {
@@ -207,7 +208,7 @@ export function ResortBell({ resortId }: { resortId: string }) {
 }
 
 function blank(id: string, email = ""): Alert {
-  return { resortId: id, snow: true, cm: 10, sun: false, ops: false, useEmail: true, email, useSms: false, phone: "", daily: false, dailyTime: "07:00" };
+  return { resortId: id, snow: true, cm: 10, powder: false, powderCm: 20, sun: false, ops: false, useEmail: true, email, useSms: false, phone: "", daily: false, dailyTime: "07:00" };
 }
 
 type PreviewData = { subject: string; html: string; sms: string };
@@ -275,7 +276,8 @@ function selectedCountLabel(n: number) {
   return n + " izbranih";
 }
 
-function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+function ResortPicker({ value, onChange, powder = false }: { value: string[]; onChange: (ids: string[]) => void; powder?: boolean }) {
+  const pickerId = useId().replace(/:/g, "");
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
@@ -285,8 +287,8 @@ function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: st
   const fieldRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const listId = "al-resorts-list";
-  const uid = "alr";
+  const listId = powder ? "al-powder-list-" + pickerId : "al-resorts-list";
+  const uid = powder ? "alpowder-" + pickerId : "alr";
 
   const needle = normalizeSearch(query.trim());
   const groups = REGION_GROUPS.map((g) => ({ ...g, list: resorts.filter((r) => r.region === g.id && (!needle || normalizeSearch(r.name + " " + (r.keywords ?? "") + " " + g.label).includes(needle))) })).filter((g) => g.list.length);
@@ -471,7 +473,7 @@ function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: st
 
   return (
     <div className="al-resorts">
-      <p className="al-resorts-label" id="al-resorts-label">Smučišča v jutranjem obvestilu</p>
+      <p className="al-resorts-label" id={powder ? "al-powder-label-" + pickerId : "al-resorts-label"}>{powder ? "Smučišča za Powder alert" : "Smučišča v jutranjem obvestilu"}</p>
       <div
         ref={fieldRef}
         className={"al-dd-field" + (open ? " open" : "")}
@@ -479,7 +481,7 @@ function ResortPicker({ value, onChange }: { value: string[]; onChange: (ids: st
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-labelledby="al-resorts-label"
+        aria-labelledby={powder ? "al-powder-label-" + pickerId : "al-resorts-label"}
         tabIndex={0}
         data-resort-dropdown
         onClick={() => (open ? close() : openIt())}
@@ -521,11 +523,14 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
       ? { ...blank(DAILY_ID, accountEmail), snow: false, daily: true, dailyResorts: [] }
       : { ...blank(startId, accountEmail), dailyResorts: [startId] };
   const [a, setA] = useState<Alert>(initial);
+  const [powderMore, setPowderMore] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (p: Partial<Alert>) => setA((c) => ({ ...c, ...p }));
   const standalone = a.resortId === DAILY_ID;
+  const morePowder = [...new Set(powderMore)].filter((id) => id !== a.resortId && Boolean(resortById[id]));
+  const powderIds = [a.resortId, ...morePowder];
   const name = standalone ? "Jutranje obvestilo" : resortById[a.resortId].name;
   const chosen = a.dailyResorts ?? [];
   const [preview, setPreview] = useState(false);
@@ -542,7 +547,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
     setBusy(true);
     setError(null);
     try {
-      await save(a);
+      await save({ ...a, powderMore: !standalone && a.powder ? morePowder : [] });
       setDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Shranjevanje ni uspelo.");
@@ -563,9 +568,9 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
     }
   }
 
-  const cond = (key: "snow" | "sun" | "ops", icon: ReactNode, title: string, desc: string, extra?: ReactNode) => (
+  const cond = (key: "snow" | "powder" | "sun" | "ops", icon: ReactNode, title: string, desc: string, extra?: ReactNode) => (
     <div className={"al-opt" + (a[key] ? " on" : "")}>
-      <button type="button" role="checkbox" aria-checked={a[key]} className="al-opt-main" data-opt={key} onClick={() => set({ [key]: !a[key] })}>
+      <button type="button" role="checkbox" aria-checked={!!a[key]} className="al-opt-main" data-opt={key} onClick={() => set({ [key]: !a[key] })}>
         <span className="partner-icon">{icon}</span>
         <span className="al-opt-text"><strong>{title}</strong><span>{desc}</span></span>
         <span className="al-check">{a[key] ? <IconCheck /> : null}</span>
@@ -589,7 +594,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
             <button type="button" className="icon-btn al-done-x" onClick={onClose} aria-label="Zapri okno"><IconClose /></button>
             <span className="al-done-icon"><IconCheck size={34} /></span>
             <h2 className="ad-modal-title">Obvestila so vklopljena</h2>
-            <p className="ad-modal-lead">{a.daily ? "Vsak dan ob " + showTime(a.dailyTime) + " boste prejeli jutranje obvestilo z razmerami, sliko in povezavo na kamere za: " + resortNames(chosen) + "." + (standalone || !(a.snow || a.sun || a.ops) ? "" : " Obvestilo ob pogojih velja za smučišče " + name + ".") : "Za smučišče " + name + " boste obvestilo prejeli zjutraj ob 6.00, samo kadar bo izpolnjen kateri od pogojev."}</p>
+            <p className="ad-modal-lead">{a.daily ? "Vsak dan ob " + showTime(a.dailyTime) + " boste prejeli jutranje obvestilo z razmerami, sliko in povezavo na kamere za: " + resortNames(chosen) + "." + (standalone || !(a.snow || a.powder || a.sun || a.ops) ? "" : " Obvestilo ob pogojih velja za smučišče " + name + ".") : (a.powder ? "Powder alert za " + resortNames(powderIds) + " preverimo vsako jutro ob 6.30, samo kadar so razmere dobre za smuko po pršiču." + (a.snow || a.sun || a.ops ? " Druge pogoje za " + name + " preverimo ob 6.00." : "") : "Za smučišče " + name + " boste obvestilo prejeli zjutraj ob 6.00, samo kadar bo izpolnjen kateri od pogojev.")}</p>
             <SendingNote />
             <div className="al-summary">
               <div><span className="ad-spec-label">Kdaj</span><strong>{conditions(a).map((c) => c.label).join(" · ")}</strong></div>
@@ -611,7 +616,7 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
               </div>
               <button type="button" className="icon-btn" onClick={onClose} aria-label="Zapri okno"><IconClose /></button>
             </div>
-            <p className="ad-modal-lead al-lead">Razmere preverimo vsako jutro ob 6.00 in vam pišemo le, ko se splača na smuči.</p>
+            <p className="ad-modal-lead al-lead">Razmere preverimo vsako jutro ob 6.00, Powder alert pa ob 6.30, in vam pišemo le, ko se splača na smuči.</p>
             {picking && !standalone ? (
               <label className="al-field al-pick"><select value={a.resortId} onChange={(e) => set({ resortId: e.target.value })} aria-label="Smučišče">
                 {resorts.filter((r) => !alerts.some((x) => x.resortId === r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -625,6 +630,15 @@ function AlertSheet({ initialId, onClose }: { initialId: string; onClose: () => 
                     <div className="al-seg" role="radiogroup" aria-label="Najmanj novega snega">
                       {[5, 10, 20, 30].map((cm) => <button key={cm} role="radio" aria-checked={a.cm === cm} className={a.cm === cm ? "on" : ""} onClick={() => set({ cm })}>{cm}+ cm</button>)}
                     </div>)}
+                  {standalone ? null : cond("powder", <IconSnowflake />, "Powder alert", "Svež pršič, mraz, šibak veter · 6.30",
+                    <>
+                      <div className="al-seg" role="radiogroup" aria-label="Najmanj novega snega za Powder alert">
+                        {[10, 20, 30].map((cm) => <button key={cm} type="button" role="radio" aria-checked={(a.powderCm ?? 20) === cm} className={(a.powderCm ?? 20) === cm ? "on" : ""} onClick={() => set({ powderCm: cm })}>{cm}+ cm</button>)}
+                      </div>
+                      <p className="al-opt-note">Obvestilo pošljemo, če je v zadnjih 24 urah zapadlo vsaj toliko snega, je temperatura −2 °C ali nižja in so jutranji sunki vetra pod 40 km/h. Če so ob 6.30 izpolnjeni pogoji tudi za Nov sneg, pošljemo samo Powder alert.</p>
+                      <ResortPicker powder value={powderIds} onChange={(ids) => setPowderMore(ids.filter((id) => id !== a.resortId))} />
+                      <p className="al-opt-note">Smučišče {name} je vedno vključeno v to obvestilo.{morePowder.length ? " Za vsako dodatno smučišče shranimo ločeno obvestilo; njegova druga vklopljena obvestila ostanejo." : " Dodate lahko še druga smučišča."}</p>
+                    </>)}
                   {standalone ? null : cond("sun", <IconSun />, "Sonce ob 6.00", "Ko je za dopoldne napovedano jasno nebo")}
                   {standalone ? null : cond("ops", <IconLift />, "Odprtje prog", "Odprtje ali zaprtje prog in spremembe obratovanja",
                     <p className="al-opt-note">Za ta pogoj še nimamo vira podatkov, zato ga za zdaj samo shranimo.</p>)}
@@ -709,7 +723,7 @@ function MyAlertsInner({ onOpenResort }: { onOpenResort: (id: string) => void })
       <SendingNote />
       {error ? <p className="al-error" role="alert">{error}</p> : null}
       <div className="al-toolbar">
-        <span className="resort-pill"><IconClock />Preverjanje vsak dan ob 6.00</span>
+        <span className="resort-pill"><IconClock />Preverjanje vsak dan ob 6.00 · Powder alert ob 6.30</span>
         <div className="al-toolbar-btns">
           <button className="hero-secondary-btn al-morning" onClick={() => open(DAILY_ID)}><IconClock />Jutranje obvestilo</button>
           <button className="primary-btn al-add" onClick={() => open("novo")}><IconPlus />Novo obvestilo</button>
