@@ -305,7 +305,16 @@ export function loginPage(options: { next: string; error?: string; status?: "unc
             link.hidden = false;
             reset();
           }, 5000);
-          window.location.replace(destination);
+          // A destination with a fragment on the same document would only scroll.
+          // Always load a fresh document after unlocking.
+          var current = window.location;
+          var nextUrl = new URL(destination, current.origin);
+          if (nextUrl.hash && nextUrl.pathname === current.pathname && nextUrl.search === current.search) {
+            window.history.replaceState(null, "", destination);
+            window.location.reload();
+          } else {
+            window.location.replace(destination);
+          }
         }
 
         if (error.textContent) {
