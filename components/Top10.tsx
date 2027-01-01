@@ -305,7 +305,7 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
               <Thumb thumb={r.thumb} name={resort.name} />
               <span className="t10-body">
                 <span className="t10-name">{resort.name}</span>
-                <span className="t10-sub"><span aria-label={countryName(resort.country)}>{flag(resort.country)}</span> {resort.regionLabel}{distance !== null ? <>{" "}<span className="t10-distance">· {Math.round(distance)} km</span></> : null}</span>
+                <span className="t10-sub"><span aria-label={countryName(resort.country)}>{flag(resort.country)}</span> {resort.regionLabel}{distance !== null ? <>{" "}<span className="t10-distance">{Math.round(distance)} km</span></> : null}</span>
                 <span className="t10-stats">
                   <span title="Višina snega"><IconSnowflake />{d.snowDepthCm === null ? "–" : d.snowDepthCm + " cm"}</span>
                   <span title="Nov sneg" className={d.newSnowCm ? "fresh" : ""}>+{d.newSnowCm === null ? "–" : dec(d.newSnowCm) + " cm"}</span>
