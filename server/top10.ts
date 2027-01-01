@@ -15,10 +15,15 @@ import { allowRequest, clientKey } from "../lib/rate-limit.ts";
  *  3. Sonce (do 15 točk): delež sončnih ur glede na dolžino dneva.
  *  4. Temperatura (do 15 točk): najbolje med −12 in −2 °C (15 točk); topleje od −2 °C
  *     izgubi 2 točki na stopinjo, hladneje od −12 °C izgubi 1,5 točke na stopinjo.
- *  5. Veter (odšteje do 15 točk): najmočnejši sunki čez dan (8.00–17.00); do 30 km/h brez odbitka, 75 km/h ali več = −15.
+ *  5. Veter: najmočnejši sunki čez dan (8.00–17.00):
+ *     - do 30 km/h: brez odbitka,
+ *     - nad 30 do 50 km/h: od 0 do −10 točk,
+ *     - nad 50 do 70 km/h: od −25 do −45 točk,
+ *     - nad 70 km/h: −60 točk, končna ocena največ 15 (žičnice se verjetno ustavijo);
+ *       taka smučišča so na lestvici za vsemi drugimi.
  *  6. Padavine čez dan, 8.00–17.00 (odšteje do 10 točk): dež −5 na mm (največ −10),
  *     sneženje čez dan −1 na cm zaradi slabše vidljivosti (največ −4).
- * Rezultat je omejen na 0–100. Podatki so modelska ocena Open-Meteo na nadmorski višini lokacije smučišča.
+ * Rezultat je omejen na 0–100. Upoštevamo samo lokacije, ki nimajo oznake rankable: false. Podatki so modelska ocena Open-Meteo na nadmorski višini lokacije smučišča.
  */
 
 export type Top10Day = {
@@ -115,11 +120,19 @@ export function scoreDay(input: { snowDepthCm: number | null; newSnowCm: number 
     const t = input.temperature;
     temp = t >= -12 && t <= -2 ? 15 : t > -2 ? Math.max(0, 15 - 2 * (t + 2)) : Math.max(0, 15 - 1.5 * (-12 - t));
   }
-  const wind = input.gust === null ? 0 : -15 * clamp((input.gust - 30) / 45, 0, 1);
+  const g = input.gust;
+  let wind = 0;
+  if (g !== null) {
+    if (g <= 30) wind = 0;
+    else if (g <= 50) wind = -10 * (g - 30) / 20;
+    else if (g <= 70) wind = -25 - 20 * (g - 50) / 20;
+    else wind = -60;
+  }
   const rainPenalty = Math.min(10, 5 * (input.rainMm ?? 0));
   const snowPenalty = Math.min(4, input.daySnowCm ?? 0);
   const precip = -(rainPenalty + snowPenalty);
-  const total = Math.round(clamp(snow + fresh + sun + temp + wind + precip, 0, 100));
+  const raw = clamp(snow + fresh + sun + temp + wind + precip, 0, 100);
+  const total = Math.round(g !== null && g > 70 ? Math.min(raw, 15) : raw);
   return { score: total, parts: { snow: r1(snow), fresh: r1(fresh), sun: r1(sun), temp: r1(temp), wind: r1(wind), precip: r1(precip) } };
 }
 
@@ -223,8 +236,9 @@ async function fetchBatch(list: typeof resorts): Promise<Raw[]> {
 }
 
 async function build(): Promise<Payload> {
+  const rankable = resorts.filter((r) => r.rankable !== false);
   const batches: (typeof resorts)[] = [];
-  for (let i = 0; i < resorts.length; i += 20) batches.push(resorts.slice(i, i + 20));
+  for (let i = 0; i < rankable.length; i += 20) batches.push(rankable.slice(i, i + 20));
   const results = await Promise.all(batches.map((b) => fetchBatch(b)));
   const today = ljubljanaToday();
   const out: Top10Resort[] = [];

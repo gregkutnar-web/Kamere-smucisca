@@ -247,12 +247,14 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
     const rows = data.resorts.flatMap((r) => {
       const resort = resortById[r.id];
       const d = r.days[day];
-      if (!resort || !d) return [];
+      if (!resort || !d || resort.rankable === false) return [];
       const distance = prefs.place ? haversineKm(prefs.place.lat, prefs.place.lng, resort.lat, resort.lng) : null;
       if (prefs.place && prefs.radius !== null && distance !== null && distance > prefs.radius) return [];
       return [{ r, resort, d, distance }];
     });
-    rows.sort((a, b) => b.d.score - a.d.score || (a.distance ?? 0) - (b.distance ?? 0) || a.resort.name.localeCompare(b.resort.name, "sl"));
+    // Smučišča z dnevnimi sunki nad 70 km/h gredo na konec, ker se žičnice verjetno ustavijo.
+    const stormy = (x: { d: DayData }) => Number((x.d.windGustKmh ?? 0) > 70);
+    rows.sort((a, b) => stormy(a) - stormy(b) || b.d.score - a.d.score || (a.distance ?? 0) - (b.distance ?? 0) || a.resort.name.localeCompare(b.resort.name, "sl"));
     return rows;
   }, [data, day, prefs]);
 
@@ -335,9 +337,10 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
                 <li><strong>Nov sneg</strong> – do 25 točk (20 cm ali več = vse točke). Danes štejemo zadnjih 24 ur, za jutri in pojutrišnjem napoved sneženja čez noč.</li>
                 <li><strong>Sonce</strong> – do 15 točk glede na delež sončnih ur v dnevu.</li>
                 <li><strong>Temperatura</strong> – do 15 točk; najbolje med −12 in −2 °C, ko je sneg suh.</li>
-                <li><strong>Veter</strong> – odštejemo do 15 točk, če sunki presežejo 30 km/h.</li>
+                <li><strong>Veter</strong> – upoštevamo najmočnejše sunke čez dan (8.00–17.00). Do 30 km/h ne odštejemo nič, do 50 km/h največ 10 točk. Nad 50 km/h odštejemo od 25 do 45 točk. Nad 70 km/h se žičnice verjetno ustavijo: odštejemo 60 točk, ocena je največ 15 in smučišče gre za vsa druga.</li>
                 <li><strong>Padavine čez dan</strong> – dež odšteje do 10 točk, sneženje čez dan do 4 točke zaradi slabše vidljivosti.</li>
               </ul>
+              <p>Na lestvici so samo smučišča. Vremenske postaje, planinske koče in Nordijski center Planica niso uvrščeni, njihove kamere pa so še vedno na strani.</p>
               <p>Razdalja je zračna razdalja od izbrane točke. Odprtosti prog in obratovanja žičnic ne upoštevamo, zato pred odhodom preverite kamere in spletno stran smučišča.</p>
             </div>
           ) : null}

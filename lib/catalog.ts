@@ -94,6 +94,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "zgornja-sorica",
+    /** vremenska postaja ARSO v vasi; smučišče je posebej kot Soriška planina */
+    rankable: false,
     name: "Zgornja Sorica",
     region: "gorenjska",
     regionLabel: "Gorenjska",
@@ -103,6 +105,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "hocko-pohorje",
+    /** vremenska postaja ARSO */
+    rankable: false,
     name: "Hočko Pohorje",
     region: "pohorje",
     regionLabel: "Pohorje",
@@ -112,6 +116,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "kredarica",
+    /** vremenska postaja in planinska koča */
+    rankable: false,
     name: "Kredarica",
     region: "gorenjska",
     regionLabel: "Julijske Alpe",
@@ -130,6 +136,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "planica",
+    /** nordijski center za skoke in tek na smučeh */
+    rankable: false,
     name: "Planica",
     region: "gorenjska",
     regionLabel: "Gorenjska",
