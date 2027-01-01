@@ -216,6 +216,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "velika-planina",
+    /** Velika planina ni smučišče; ni na lestvici Top 10. */
+    rankable: false,
     name: "Velika planina",
     region: "gorenjska",
     regionLabel: "Kamniške Alpe",
