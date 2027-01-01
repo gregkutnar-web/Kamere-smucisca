@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type MouseEvent } from "react";
-import { HEADER_BANNER, type HeaderBannerConfig } from "@/lib/banner";
+import { HEADER_BANNER, SHOW_AD_BANNER, type HeaderBannerConfig } from "@/lib/banner";
 import { IconClose } from "./icons";
 
 type Props = {
@@ -21,7 +21,7 @@ export function HeaderBanner({ config = HEADER_BANNER }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [infoOpen]);
 
-  if (!config.enabled || dismissed) return null;
+  if (!SHOW_AD_BANNER || !config.enabled || dismissed) return null;
 
   const isModalTrigger = config.href === "#oglas";
   const isExternal = /^https?:\/\//i.test(config.href);

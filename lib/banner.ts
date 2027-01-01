@@ -31,6 +31,9 @@ export type HeaderBannerConfig = {
   };
 };
 
+/** Prikaže ali skrije zgornjo oglasno pasico na vseh straneh. Za ponovni prikaz nastavite na true. */
+export const SHOW_AD_BANNER = false;
+
 /**
  * Konfiguracija zgornje oglasne pasice.
  * Za zamenjavo oglaševalca uredite polja spodaj ali preklopite mode na "image"
