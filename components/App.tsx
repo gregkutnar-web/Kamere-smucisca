@@ -18,11 +18,13 @@ import { ResortPage } from "./ResortPage";
 import { Viewer } from "./Viewer";
 import { ProfileButton, ProfileProvider } from "./Profile";
 import { AlertsProvider, IconBell, IconNews, MyAlerts, NewsPage } from "./Extras";
+import { IconTrophyNav, Top10Page, Top10Promo } from "./Top10";
 
-type TabId = "kamere" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
+type TabId = "kamere" | "top10" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "kamere", label: "Kamere" },
+  { id: "top10", label: "Top 10" },
   { id: "zemljevid", label: "Zemljevid" },
   { id: "novice", label: "Novice" },
   { id: "priljubljene", label: "Priljubljene" },
@@ -32,7 +34,7 @@ const TABS: { id: TabId; label: string }[] = [
 function tabFromSearch(): TabId {
   if (typeof window === "undefined") return "kamere";
   const value = new URLSearchParams(window.location.search).get("tab");
-  return value === "zemljevid" || value === "priljubljene" || value === "novice" || value === "obvestila" ? value : "kamere";
+  return value === "top10" || value === "zemljevid" || value === "priljubljene" || value === "novice" || value === "obvestila" ? value : "kamere";
 }
 
 export function App() {
@@ -248,8 +250,8 @@ export function App() {
     node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 
-  const title = tab === "novice" ? "Novice" : tab === "obvestila" ? "Moja obvestila" : tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
-  const subtitle = tab === "novice" ? "Sveže objave smučišč, ki najpogosteje poročajo s prog." : tab === "obvestila" ? "Jutranja sporočila o razmerah na izbranih smučiščih." :
+  const title = tab === "top10" ? "Top 10 smučišč" : tab === "novice" ? "Novice" : tab === "obvestila" ? "Moja obvestila" : tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
+  const subtitle = tab === "top10" ? "Najboljše snežne razmere in napoved za danes, jutri in pojutrišnjem." : tab === "novice" ? "Sveže objave smučišč, ki najpogosteje poročajo s prog." : tab === "obvestila" ? "Jutranja sporočila o razmerah na izbranih smučiščih." :
     tab === "zemljevid"
       ? "Smučišča v Sloveniji, Avstriji in Italiji, s številom kamer."
       : tab === "priljubljene"
@@ -289,7 +291,7 @@ export function App() {
             className={`side-tab ${!activeResortSlug && tab === item.id ? "active" : ""}`}
             onClick={() => navigateHome(item.id)}
           >
-            {item.id === "novice" ? <IconNews /> : item.id === "obvestila" ? <IconBell filled={!activeResortSlug && tab === "obvestila"} /> : item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
+            {item.id === "top10" ? <IconTrophyNav /> : item.id === "novice" ? <IconNews /> : item.id === "obvestila" ? <IconBell filled={!activeResortSlug && tab === "obvestila"} /> : item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
             <span className="side-label">{item.label}</span>
           </button>
         ))}
@@ -315,6 +317,8 @@ export function App() {
         ) : (
           <>
             <HeaderBanner />
+
+            {showPhotoHeader ? <Top10Promo onOpen={() => navigateHome("top10")} /> : null}
 
             {showPhotoHeader ? (
               <section className="live-stats-strip" aria-label="Trenutno stanje kamer">
@@ -358,7 +362,7 @@ export function App() {
               </header>
             )}
 
-            {tab !== "zemljevid" && tab !== "novice" && tab !== "obvestila" ? (
+            {tab !== "zemljevid" && tab !== "novice" && tab !== "obvestila" && tab !== "top10" ? (
               <div className={"toolbar" + (showPhotoHeader ? " toolbar-filters-only" : "")} ref={gridAnchorRef}>
                 {showPhotoHeader ? null : (
                 <label className={`search ${searchOpen || query ? "expanded" : ""}`}>
@@ -412,7 +416,7 @@ export function App() {
               </div>
             ) : null}
 
-            {tab === "novice" ? <NewsPage onOpenResort={navigateToResort} /> : tab === "obvestila" ? <MyAlerts onOpenResort={navigateToResort} /> : tab === "zemljevid" ? (
+            {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} /> : tab === "novice" ? <NewsPage onOpenResort={navigateToResort} /> : tab === "obvestila" ? <MyAlerts onOpenResort={navigateToResort} /> : tab === "zemljevid" ? (
               <MapView
                 initialResortId={mapFocusResortId}
                 onOpenCamera={setOpenCamera}
@@ -471,7 +475,7 @@ export function App() {
             className={`tab ${!activeResortSlug && tab === item.id ? "active" : ""}`}
             onClick={() => navigateHome(item.id)}
           >
-            {item.id === "novice" ? <IconNews /> : item.id === "obvestila" ? <IconBell filled={!activeResortSlug && tab === "obvestila"} /> : item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
+            {item.id === "top10" ? <IconTrophyNav /> : item.id === "novice" ? <IconNews /> : item.id === "obvestila" ? <IconBell filled={!activeResortSlug && tab === "obvestila"} /> : item.id === "kamere" ? <IconCamera /> : item.id === "zemljevid" ? <IconMap /> : <IconHeart filled={!activeResortSlug && tab === "priljubljene"} />}
             {item.label}
           </button>
         ))}

@@ -6,6 +6,7 @@ import "../app/extras.css";
 import "../app/theme.css";
 import "../app/profile.css";
 import "../app/alps.css";
+import "../app/top10.css";
 import { App } from "../components/App";
 
 const root = document.getElementById("root");
