@@ -66,17 +66,6 @@ const slovenianResorts: Resort[] = [
     lng: 13.8402,
   },
   {
-    id: "kanin",
-    /** smučišče zaprto od leta 2023, tudi v sezoni 2026/27 */
-    rankable: false,
-    name: "Kanin",
-    region: "primorska",
-    regionLabel: "Bovško",
-    altitude: "450–2300 m",
-    lat: 46.358059,
-    lng: 13.4744,
-  },
-  {
     id: "rogla",
     name: "Rogla",
     region: "pohorje",
@@ -148,17 +137,6 @@ const slovenianResorts: Resort[] = [
     lng: 13.722,
   },
   {
-    id: "zelenica",
-    /** nekdanje smučišče; žičnice in smučišče ne obratujejo več */
-    rankable: false,
-    name: "Zelenica",
-    region: "gorenjska",
-    regionLabel: "Karavanke",
-    altitude: "1088–1536 m",
-    lat: 46.4366,
-    lng: 14.2348,
-  },
-  {
     id: "soriska-planina",
     name: "Soriška planina",
     region: "gorenjska",
@@ -218,18 +196,6 @@ const slovenianResorts: Resort[] = [
     lng: 14.2271,
     livePage: "https://starivrh.si/razmere/",
   },
-  {
-    id: "velika-planina",
-    /** Velika planina ni smučišče; ni na lestvici Top 10. */
-    rankable: false,
-    name: "Velika planina",
-    region: "gorenjska",
-    regionLabel: "Kamniške Alpe",
-    altitude: "1400–1666 m",
-    lat: 46.2968,
-    lng: 14.6462,
-    livePage: "https://www.velikaplanina.si/o-nas/kamera-zeleni-rob/",
-  },
 ];
 
 export const resorts: Resort[] = [...slovenianResorts.map((resort): Resort => ({ ...resort, country: "SI" })), ...alpsResorts];
@@ -262,33 +228,6 @@ const slovenianCameras: Camera[] = [
     source: "Vir: Kranjska Gora",
     youtubeId: "BSrovWF5pc4",
   },
-  {
-    id: "zelenica-ljubelj",
-    resortId: "zelenica",
-    title: "Zelenica",
-    view: "Plato na Ljubelju",
-    kind: "youtube",
-    source: "Vir: Zelenica",
-    youtubeId: "9qmkZDkvkB4",
-  },
-  {
-    id: "zelenica-dom",
-    resortId: "zelenica",
-    title: "Zelenica",
-    view: "Dom na Zelenici",
-    kind: "youtube",
-    source: "Vir: Zelenica",
-    youtubeId: "sgYtDVfVMSA",
-  },
-  {
-    id: "zelenica-vrtaca",
-    resortId: "zelenica",
-    title: "Zelenica",
-    view: "Koča Vrtača",
-    kind: "youtube",
-    source: "Vir: Zelenica",
-    youtubeId: "IXjuAJkt4II",
-  },
   { id: "krvavec-s", resortId: "krvavec", title: "Krvavec", view: "Pogled proti jugu", kind: "jpeg", source: "Vir: ARSO" },
   { id: "krvavec-w", resortId: "krvavec", title: "Krvavec", view: "Pogled proti zahodu", kind: "jpeg", source: "Vir: ARSO" },
   { id: "vogel-arso-n", resortId: "vogel", title: "Vogel", view: "ARSO · pogled proti severu", kind: "jpeg", source: "Vir: ARSO" },
@@ -298,9 +237,6 @@ const slovenianCameras: Camera[] = [
   { id: "vogel-5", resortId: "vogel", title: "Vogel", view: "Ski center · Snežko", kind: "jpeg", source: "Vir: Vogel" },
   { id: "vogel-7", resortId: "vogel", title: "Vogel", view: "Zgornja postaja", kind: "jpeg", source: "Vir: Vogel" },
   { id: "vogel-8", resortId: "vogel", title: "Vogel", view: "Sedežnica proti vrhu", kind: "jpeg", source: "Vir: Vogel" },
-  { id: "kanin-e", resortId: "kanin", title: "Kanin", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "kanin-sw", resortId: "kanin", title: "Kanin", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
-  { id: "kanin-nw", resortId: "kanin", title: "Kanin", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
   { id: "rogla-sw", resortId: "rogla", title: "Rogla", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO" },
   { id: "rogla-nw", resortId: "rogla", title: "Rogla", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO" },
   { id: "trije-kralji-ne", resortId: "trije-kralji", title: "Trije kralji", view: "Pogled proti severovzhodu", kind: "jpeg", source: "Vir: ARSO" },
@@ -650,17 +586,6 @@ const slovenianCameras: Camera[] = [
     hlsUrl: "https://cdn-002.whatsupcams.com/hls/si_starivrh04.m3u8",
     posterUrl: "https://cdn.whatsupcams.com/snapshot/si_starivrh04.jpg",
     sourceUrl: "https://www.whatsupcams.com/en/webcams/Slovenia/upper-carniola/Stari%20Vrh%20Ski%20Resort/ski-resort-webcam-stari-vrh-sidro/",
-  },
-  {
-    id: "velika-planina-wuc-5",
-    resortId: "velika-planina",
-    title: "Velika planina",
-    view: "Zeleni rob",
-    kind: "hls",
-    source: "vir: WhatsUpCams",
-    hlsUrl: "https://cdn-008.whatsupcams.com/hls/si_velikaplanina05.m3u8",
-    posterUrl: "https://cdn.whatsupcams.com/snapshot/si_velikaplanina05.jpg",
-    sourceUrl: "https://www.whatsupcams.com/en/webcams/slovenia/upper-carniola/kamnik/zeleni-rob-velika-planina/",
   },
 ];
 

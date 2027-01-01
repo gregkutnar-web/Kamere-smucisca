@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { cameras, FILTER_GROUPS, FILTERS, resortById, resorts, resortSearchText } from "@/lib/catalog";
 import { cameraCountLabel, normalizeSearch } from "@/lib/format";
+import { findClosedResorts } from "@/lib/closed-resorts";
+import { ClosedResorts } from "./ClosedResorts";
 import { resortUrl } from "@/lib/resorts";
 import type { FilterId } from "@/lib/types";
 import { IconArrowRight, IconClose, IconSearch } from "./icons";
@@ -41,7 +43,7 @@ const SLIDES: Slide[] = [
 
 const INTERVAL_MS = 6500;
 
-const POPULAR_RESORT_IDS = ["krvavec", "vogel", "rogla", "kranjska-gora", "kanin", "soriska-planina"] as const;
+const POPULAR_RESORT_IDS = ["krvavec", "vogel", "rogla", "kranjska-gora", "soriska-planina"] as const;
 
 type Props = {
   query: string;
@@ -164,6 +166,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
   }, []);
 
   const needle = normalizeSearch(query.trim());
+  const closedMatches = useMemo(() => findClosedResorts(query), [query]);
 
   const results = useMemo(() => {
     if (!needle) return [];
@@ -436,6 +439,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                     ))}
                   </div>
                 ) : null}
+                <ClosedResorts items={closedMatches} />
                 {results.length > 0 ? (
                   results.map((item, index) => (
                     <a
@@ -455,7 +459,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                       <IconArrowRight />
                     </a>
                   ))
-                ) : matchingFilters.length === 0 ? (
+                ) : matchingFilters.length === 0 && closedMatches.length === 0 ? (
                   <p className="photo-search-empty">Ni smučišča s tem imenom.</p>
                 ) : null}
                 <button

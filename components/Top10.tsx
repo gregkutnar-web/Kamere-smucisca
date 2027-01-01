@@ -340,7 +340,7 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
                 <li><strong>Veter</strong> – upoštevamo najmočnejše sunke čez dan (8.00–17.00). Do 30 km/h ne odštejemo nič, do 50 km/h največ 10 točk. Nad 50 km/h odštejemo od 25 do 45 točk. Nad 70 km/h se žičnice verjetno ustavijo: odštejemo 60 točk, ocena je največ 15 in smučišče gre za vsa druga.</li>
                 <li><strong>Padavine čez dan</strong> – dež odšteje do 10 točk, sneženje čez dan do 4 točke zaradi slabše vidljivosti.</li>
               </ul>
-              <p>Na lestvici so samo delujoča smučišča z žičnicami. Vremenske postaje, planinske koče, druge gorske lokacije in zaprta smučišča niso uvrščeni, njihove kamere pa so še vedno na strani.</p>
+              <p>Na lestvici so samo delujoča smučišča z žičnicami. Vremenske postaje, planinske koče in Nordijski center Planica niso uvrščeni, njihove kamere pa so še vedno na strani.</p>
               <p>Razdalja je zračna razdalja od izbrane točke. Odprtosti prog in obratovanja žičnic ne upoštevamo, zato pred odhodom preverite kamere in spletno stran smučišča.</p>
             </div>
           ) : null}

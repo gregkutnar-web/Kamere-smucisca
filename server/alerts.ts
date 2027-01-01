@@ -80,6 +80,7 @@ async function load(): Promise<Store> {
   if (cache) return cache;
   cache = parsed ?? { version: 1, owners: {} };
   migrate(cache);
+  preserveOtherDailyResorts(cache);
   return cache;
 }
 
@@ -88,6 +89,43 @@ export function dailyResortsOf(alert: StoredAlert): string[] {
   const list = Array.isArray(alert.dailyResorts) ? alert.dailyResorts.filter((id) => resortById[id]) : [];
   if (list.length) return [...new Set(list)];
   return resortById[alert.resortId] ? [alert.resortId] : [];
+}
+
+function knownAlert(alert: StoredAlert): boolean {
+  return alert.resortId === DAILY_ID || Boolean(resortById[alert.resortId]);
+}
+
+/** Jutranji povzetek, vezan na odstranjeno smučišče, ohrani preostala smučišča. */
+function preserveOtherDailyResorts(store: Store): void {
+  for (const list of Object.values(store.owners)) {
+    list.forEach((alert, index) => {
+      if (knownAlert(alert) || !alert.daily) return;
+      const remaining = dailyResortsOf(alert);
+      if (!remaining.length) return;
+      const target = !list.some((a) => a.resortId === DAILY_ID)
+        ? DAILY_ID
+        : remaining.find((id) => !list.some((a) => a.resortId === id));
+      if (!target) {
+        // Vsa smučišča že imajo obvestilo: preostala dodamo v obstoječe jutranje obvestilo.
+        const existing = list.find((a) => a.resortId === DAILY_ID);
+        if (existing) {
+          existing.dailyResorts = [...new Set([...dailyResortsOf(existing), ...remaining])];
+          alert.daily = false;
+        }
+        return;
+      }
+      list[index] = {
+        ...alert,
+        resortId: target,
+        snow: false,
+        powder: false,
+        sun: false,
+        ops: false,
+        daily: true,
+        dailyResorts: remaining,
+      };
+    });
+  }
 }
 
 async function save(store: Store) {
@@ -151,7 +189,7 @@ function ownerOf(req: IncomingMessage): { owner: string; isNew: boolean } {
 export async function deviceAlertCount(req: IncomingMessage): Promise<number> {
   const device = deviceOwner(req);
   if (!device) return 0;
-  return ((await load()).owners[device] ?? []).length;
+  return payload((await load()).owners[device] ?? []).alerts.length;
 }
 
 /** Prenese obvestila te naprave v profil. Če profil za isto smučišče že ima obvestilo, obvelja tisto iz profila. */
@@ -176,6 +214,7 @@ export function moveDeviceAlerts(req: IncomingMessage, userId: string): Promise<
       }
     }
     store.owners[owner] = list;
+    preserveOtherDailyResorts(store);
     if (rest.length) store.owners[device] = rest;
     else delete store.owners[device];
     await save(store);
@@ -297,7 +336,10 @@ export function sendingStatus() {
 }
 
 function payload(list: StoredAlert[]) {
-  return { alerts: list, sending: sendingStatus() };
+  const alerts = list
+    .filter((alert) => knownAlert(alert) && !(alert.resortId === DAILY_ID && Array.isArray(alert.dailyResorts) && alert.dailyResorts.length > 0 && dailyResortsOf(alert).length === 0))
+    .map((alert) => alert.dailyResorts ? { ...alert, dailyResorts: alert.dailyResorts.filter((id) => resortById[id]) } : alert);
+  return { alerts, sending: sendingStatus() };
 }
 
 function requestOrigin(req: IncomingMessage): string {
@@ -558,6 +600,7 @@ export async function runDailyScheduler(): Promise<number> {
     for (const [owner, list] of Object.entries(store.owners)) {
       for (const alert of list) {
         if (!alert.daily || alert.paused) continue;
+        if (!knownAlert(alert) || dailyResortsOf(alert).length === 0) continue;
         const at = alert.dailyTime || "07:00";
         const late = minutesOf(time) - minutesOf(at);
         if (late < 0 || late > 120) continue;

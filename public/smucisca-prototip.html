@@ -178,7 +178,6 @@
     const resorts = [
       { id: "krvavec", name: "Krvavec", region: "gorenjska", regionLabel: "Gorenjska", altitude: "1450–1971 m", x: 168, y: 78 },
       { id: "vogel", name: "Vogel", region: "gorenjska", regionLabel: "Gorenjska", altitude: "570–1800 m", x: 92, y: 92 },
-      { id: "kanin", name: "Kanin", region: "primorska", regionLabel: "Bovško", altitude: "450–2300 m", x: 48, y: 72 },
       { id: "rogla", name: "Rogla", region: "pohorje", regionLabel: "Pohorje", altitude: "1050–1517 m", x: 248, y: 58 },
       { id: "trije-kralji", name: "Trije kralji", region: "pohorje", regionLabel: "Pohorje", altitude: "ok. 1230 m", x: 262, y: 62 },
       { id: "zgornja-sorica", name: "Zgornja Sorica", region: "gorenjska", regionLabel: "Gorenjska", altitude: "pod Soriško planino", x: 112, y: 98 },
@@ -192,7 +191,6 @@
       { id: "golte", name: "Golte", region: "pohorje", regionLabel: "Savinjska", altitude: "ok. 1400–1580 m", x: 198, y: 68, partner: true },
       { id: "cerkno", name: "Cerkno", region: "primorska", regionLabel: "Primorska", altitude: "900–1291 m", x: 108, y: 112, partner: true },
       { id: "stari-vrh", name: "Stari vrh", region: "gorenjska", regionLabel: "Škofjeloško", altitude: "580–1217 m", x: 132, y: 104, partner: true },
-      { id: "velika-planina", name: "Velika planina", region: "gorenjska", regionLabel: "Kamniške Alpe", altitude: "1400–1666 m", x: 176, y: 80, partner: true }
     ];
 
     function arso(code, dir) {
@@ -209,9 +207,6 @@
       { id: "vogel-5", resortId: "vogel", title: "Vogel", view: "Ski center · Snežko", kind: "jpeg", source: "Vir: Vogel", url: "https://www.vogel.si/jvogelcam/slika5.jpg" },
       { id: "vogel-7", resortId: "vogel", title: "Vogel", view: "Zgornja postaja", kind: "jpeg", source: "Vir: Vogel", url: "https://www.vogel.si/jvogelcam/slika7.jpg" },
       { id: "vogel-8", resortId: "vogel", title: "Vogel", view: "Sedežnica proti vrhu", kind: "jpeg", source: "Vir: Vogel", url: "https://www.vogel.si/jvogelcam/slika8.jpg" },
-      { id: "kanin-e", resortId: "kanin", title: "Kanin", view: "Pogled proti vzhodu", kind: "jpeg", source: "Vir: ARSO", url: arso("KANIN", "e"), arso: true },
-      { id: "kanin-sw", resortId: "kanin", title: "Kanin", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO", url: arso("KANIN", "sw"), arso: true },
-      { id: "kanin-nw", resortId: "kanin", title: "Kanin", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO", url: arso("KANIN", "nw"), arso: true },
       { id: "rogla-sw", resortId: "rogla", title: "Rogla", view: "Pogled proti jugozahodu", kind: "jpeg", source: "Vir: ARSO", url: arso("ROGLA", "sw"), arso: true },
       { id: "rogla-nw", resortId: "rogla", title: "Rogla", view: "Pogled proti severozahodu", kind: "jpeg", source: "Vir: ARSO", url: arso("ROGLA", "nw"), arso: true },
       { id: "trije-kralji-ne", resortId: "trije-kralji", title: "Trije kralji", view: "Pogled proti severovzhodu", kind: "jpeg", source: "Vir: ARSO", url: arso("TRIJE-KRA_NA-POH", "ne"), arso: true },
@@ -230,7 +225,6 @@
       { id: "golte-live", resortId: "golte", title: "Golte", view: "Vreme in kamere", kind: "external", source: "Uradna stran smučišča", externalUrl: "https://www.golte.si/zima/smucanje/vreme/" },
       { id: "cerkno-live", resortId: "cerkno", title: "Cerkno", view: "Spletne kamere", kind: "external", source: "Uradna stran smučišča", externalUrl: "https://www.hotel-cerkno.com/sl/spletne-kamere" },
       { id: "stari-vrh-live", resortId: "stari-vrh", title: "Stari vrh", view: "Razmere in kamere", kind: "external", source: "Uradna stran smučišča", externalUrl: "https://starivrh.si/razmere/" },
-      { id: "velika-planina-live", resortId: "velika-planina", title: "Velika planina", view: "Kamera Zeleni rob", kind: "external", source: "Uradna stran smučišča", externalUrl: "https://www.velikaplanina.si/o-nas/kamera-zeleni-rob/" }
     ];
 
     const filters = [

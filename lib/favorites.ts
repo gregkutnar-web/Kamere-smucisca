@@ -1,3 +1,5 @@
+import { cameraById, resortById } from "./catalog";
+
 const KEY = "smucisca:favorites";
 
 export function readFavorites(): string[] {
@@ -7,7 +9,7 @@ export function readFavorites(): string[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === "string");
+    return parsed.filter((item): item is string => typeof item === "string" && Boolean(cameraById[item] || resortById[item]));
   } catch {
     return [];
   }

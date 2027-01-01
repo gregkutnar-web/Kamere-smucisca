@@ -4,6 +4,8 @@ import { flushSync } from "react-dom";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { cameras, FILTER_GROUPS, REGION_FILTERS, resortById, resorts, resortSearchText } from "@/lib/catalog";
 import { readFavorites, writeFavorites } from "@/lib/favorites";
+import { findClosedResorts } from "@/lib/closed-resorts";
+import { ClosedResorts } from "./ClosedResorts";
 import { normalizeSearch, plural, refreshedLabel } from "@/lib/format";
 import { parseResortSlug, resortUrl } from "@/lib/resorts";
 import { readTheme, writeTheme, type Theme } from "@/lib/theme";
@@ -179,6 +181,8 @@ export function App() {
     setMapFocusResortId(focusResortId ?? null);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
+
+  const closedMatches = useMemo(() => findClosedResorts(query), [query]);
 
   const visibleCameras = useMemo(() => {
     const needle = normalizeSearch(query.trim());
@@ -416,6 +420,8 @@ export function App() {
               </div>
             ) : null}
 
+            {(tab === "kamere" || tab === "priljubljene") ? <ClosedResorts items={closedMatches} inline /> : null}
+
             {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} /> : tab === "novice" ? <NewsPage onOpenResort={navigateToResort} /> : tab === "obvestila" ? <MyAlerts onOpenResort={navigateToResort} /> : tab === "zemljevid" ? (
               <MapView
                 initialResortId={mapFocusResortId}
@@ -423,7 +429,7 @@ export function App() {
                 onOpenResort={navigateToResort}
               />
             ) : visibleCameras.length === 0 ? (
-              <div className="empty">
+              closedMatches.length > 0 ? null : <div className="empty">
                 <h2>{tab === "priljubljene" ? "Ni priljubljenih kamer" : "Ni zadetkov"}</h2>
                 <p>
                   {tab === "priljubljene"

@@ -70,7 +70,7 @@ export type ResortOverride = {
 /**
  * Tu lahko za posamezno smučišče v nekaj sekundah vpišete pravega sponzorja,
  * lokalno smučarsko šolo, izposojo opreme, nastanitev ali povezavo na uradni Meta profil.
- * Primer ključa: "krvavec", "vogel", "rogla", "kranjska-gora", "kanin" ...
+ * Primer ključa: "krvavec", "vogel", "rogla", "kranjska-gora" ...
  */
 export const RESORT_OVERRIDES: Record<string, ResortOverride> = {};
 

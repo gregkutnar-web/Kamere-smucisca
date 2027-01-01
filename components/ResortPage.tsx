@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { camerasForResort, resorts } from "@/lib/catalog";
+import { closedResortById } from "@/lib/closed-resorts";
+import { ClosedResorts } from "./ClosedResorts";
 import { cameraCountLabel } from "@/lib/format";
 import {
   getResortProfile,
@@ -176,8 +178,14 @@ export function ResortPage({
           </a>
         </div>
         <div className="empty">
-          <h2>Smučišče ni najdeno</h2>
-          <p>Te strani smučišča ni v katalogu. Izberite eno izmed smučišč na vstopni strani.</p>
+          {closedResortById(slug) ? (
+            <ClosedResorts items={[closedResortById(slug)!]} />
+          ) : (
+            <>
+              <h2>Smučišče ni najdeno</h2>
+              <p>Te strani smučišča ni v katalogu. Izberite eno izmed smučišč na vstopni strani.</p>
+            </>
+          )}
           <div style={{ marginTop: "1rem", display: "flex", justifyContent: "center" }}>
             <button type="button" className="primary-btn" onClick={onBack}>
               Nazaj na vsa smučišča

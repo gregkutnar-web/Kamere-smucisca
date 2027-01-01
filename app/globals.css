@@ -3150,3 +3150,38 @@ html[data-theme="dark"] .live-stat-sep {
     max-height: none;
   }
 }
+
+.closed-resorts {
+  display: grid;
+  gap: 8px;
+}
+.closed-resorts-inline {
+  margin: 16px 0;
+}
+.closed-resort {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff4df;
+  border: 1px solid #f0dcb5;
+  color: #44351d;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.closed-resort strong {
+  font-weight: 650;
+}
+.closed-resort span {
+  color: #66522f;
+}
+html[data-theme="dark"] .closed-resort {
+  background: #3a3023;
+  border-color: #625033;
+  color: #fff0d5;
+}
+html[data-theme="dark"] .closed-resort span {
+  color: #e5d3b3;
+}

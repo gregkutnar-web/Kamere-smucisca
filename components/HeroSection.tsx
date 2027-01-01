@@ -7,7 +7,7 @@ import type { Camera, CameraStatus } from "@/lib/types";
 import { IconArrowRight, IconExpand, IconHeart, IconMap, IconMountain } from "./icons";
 import { LiveImage } from "./LiveImage";
 
-const FEATURED_IDS = ["krvavec-s", "vogel-1", "rogla-sw", "kanin-e"] as const;
+const FEATURED_IDS = ["krvavec-s", "vogel-1", "rogla-sw"] as const;
 
 type Props = {
   statuses: Record<string, CameraStatus>;
@@ -63,7 +63,7 @@ export function HeroSection({
         <h1 className="hero-title">Razmere na smučiščih v živo</h1>
 
         <p className="hero-subtitle">
-          Trenutne slike s Krvavca, Vogla, Rogle, Kanina in Kranjske Gore — z vremensko napovedjo in stranjo za vsako smučišče.
+          Trenutne slike s Krvavca, Vogla, Rogle in Kranjske Gore — z vremensko napovedjo in stranjo za vsako smučišče.
         </p>
 
         <div className="hero-stats" aria-label="Trenutno stanje">

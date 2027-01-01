@@ -91,7 +91,10 @@ async function api(method: string, path: string, body?: unknown, scope?: string)
   });
   const data = (await response.json().catch(() => ({}))) as { alerts?: Alert[]; scope?: string; error?: string };
   if (!response.ok) throw Object.assign(new Error(data.error || "Shranjevanje ni uspelo."), { status: response.status });
-  return { alerts: data.alerts ?? [], scope: data.scope ?? "device" };
+  const alerts = (data.alerts ?? [])
+    .filter((a) => a && (resortById[a.resortId] || a.resortId === DAILY_ID))
+    .map((a) => a.dailyResorts ? { ...a, dailyResorts: a.dailyResorts.filter((id) => resortById[id]) } : a);
+  return { alerts, scope: data.scope ?? "device" };
 }
 
 /** Enkratna selitev stare varnostne kopije iz brskalnika v trajno shrambo na strežniku. */
@@ -799,19 +802,16 @@ type Feed = { fb?: string; page?: string; embed?: boolean; ig?: string; picks?: 
 export const FEEDS: Record<string, Feed> = {
   krvavec: { fb: "Krvavec", page: "Krvavec", embed: true, ig: "rtckrvavec", picks: ["p/DhF8AMlI-Yx"] },
   vogel: { fb: "VogelSkiCenter", page: "Vogel Ski Center", ig: "vogelskicenter" },
-  kanin: { fb: "KaninSellaNeveaskiresort", page: "Kanin - Sella Nevea ski resort", embed: true },
   rogla: { fb: "UniturRogla", page: "Rogla", embed: true },
   "trije-kralji": { fb: "299304864208", page: "RTC Jakec Trije kralji", embed: true },
   "kranjska-gora": { fb: "KranjskaGora", page: "Kranjska Gora", embed: true, ig: "skikranjskagora", picks: ["reel/Dgm7qTxu8tm"] },
   planica: { fb: "NordijskiCenterPlanica", page: "Nordijski center Planica", embed: true, ig: "planica_nordic_center", picks: ["reel/DhSixzWIGey"] },
-  zelenica: { fb: "100057641492020", page: "GUC Zelenica" },
   "soriska-planina": { fb: "soriskaplanina", page: "Soriška planina AlpVenture", embed: true, ig: "soriskaplanina" },
   "mariborsko-pohorje": { fb: "visitpohorje", page: "Visit Pohorje", ig: "visitpohorje" },
   kope: { fb: "KOPE.si", page: "KOPE", ig: "kope_mountain_resort", picks: ["p/DhcYMyAMc2x"] },
   golte: { fb: "golteslovenia", page: "Golte", embed: true, ig: "golteslovenia" },
   cerkno: { fb: "SCCerkno", page: "Terme in smučišče Hotel Cerkno", embed: true, ig: "terme_in_smucisce_hotel_cerkno" },
   "stari-vrh": { fb: "StariVrh", page: "STC Stari vrh", embed: true },
-  "velika-planina": { ig: "velika_planina" },
   "nassfeld": { fb: "nassfeld", page: "Nassfeld", embed: true, ig: "nassfeld" },
   "gerlitzen": { fb: "gerlitzen", page: "Gerlitzen Alpe", embed: true, ig: "gerlitzenalpe" },
   "bad-kleinkirchheim": { fb: "BadKleinkirchheimerBergbahnen", page: "Bad Kleinkirchheimer Bergbahnen", embed: true, ig: "badkleinkirchheimerbergbahnen" },
