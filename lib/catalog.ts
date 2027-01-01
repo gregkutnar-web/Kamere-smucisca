@@ -67,6 +67,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "kanin",
+    /** smučišče zaprto od leta 2023, tudi v sezoni 2026/27 */
+    rankable: false,
     name: "Kanin",
     region: "primorska",
     regionLabel: "Bovško",
@@ -147,6 +149,8 @@ const slovenianResorts: Resort[] = [
   },
   {
     id: "zelenica",
+    /** nekdanje smučišče; žičnice in smučišče ne obratujejo več */
+    rankable: false,
     name: "Zelenica",
     region: "gorenjska",
     regionLabel: "Karavanke",
