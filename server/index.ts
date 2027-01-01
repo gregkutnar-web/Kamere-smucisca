@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { handleTop10, isTop10Path } from "./top10.ts";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -489,6 +490,10 @@ const server = createServer(async (req, res) => {
       const clip = await resolveClip(clipMatch[1]!);
       if (clip) send(res, 302, null, { Location: clip, "Cache-Control": "no-store" });
       else send(res, 404, null, { "Cache-Control": "no-store" });
+      return;
+    }
+    if (isTop10Path(url.pathname)) {
+      await handleTop10(req, res, url);
       return;
     }
     const weatherMatch = url.pathname.match(/^\/api\/weather\/([^/]+)$/);

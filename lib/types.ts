@@ -12,6 +12,8 @@ export type Resort = {
   altitude: string;
   lat: number;
   lng: number;
+  /** false: lokacija ni smučišče z žičnicami in je ni na lestvici Top 10. Kamere ostanejo na strani. Privzeto true. */
+  rankable?: boolean;
   livePage?: string;
   partnerPending?: boolean;
   /** Dodatna imena za iskanje. */
