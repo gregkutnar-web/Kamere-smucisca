@@ -56,7 +56,7 @@ export function App() {
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "dogodki" ? "dogodki" : "novice",
   );
   const [mapFocusResortId, setMapFocusResortId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<HomeFilters>(() => typeof window === "undefined" ? { country: null, region: null, resort: null, kind: "all" } : readHomeFilters());
+  const [filter, setFilter] = useState<HomeFilters>(() => typeof window === "undefined" ? { country: null, region: null, resorts: [], kind: "all" } : readHomeFilters());
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(() => typeof window === "undefined" ? "list" : readHomeLayout());
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -426,7 +426,6 @@ export function App() {
                     filters={filter}
                     onChange={setFilter}
                     query={query}
-                    onQueryChange={setQuery}
                     resortCount={new Set(visibleCameras.map((camera) => camera.resortId)).size}
                     cameraCount={visibleCameras.length}
                     layout={homeLayout}

@@ -6,12 +6,12 @@ export type HomeKind = "all" | "video" | "panorama" | "photo";
 export type HomeFilters = {
   country: HomeCountry | null;
   region: string | null;
-  resort: string | null;
+  resorts: string[];
   kind: HomeKind;
 };
 
 export const HOME_FILTERS_KEY = "smucisca:kamere:filtri";
-export const EMPTY_HOME_FILTERS: HomeFilters = { country: null, region: null, resort: null, kind: "all" };
+export const EMPTY_HOME_FILTERS: HomeFilters = { country: null, region: null, resorts: [], kind: "all" };
 export const HOME_COUNTRIES: { id: HomeCountry; label: string }[] = [
   { id: "SI", label: "Slovenija" },
   { id: "AT", label: "Avstrija" },
@@ -50,7 +50,7 @@ export function matchesHomeResort(resort: Resort | undefined, f: HomeFilters): b
   if (!resort) return false;
   if (f.country && homeCountry(resort) !== f.country) return false;
   if (f.region && homeRegion(resort) !== f.region) return false;
-  if (f.resort && resort.id !== f.resort) return false;
+  if (f.resorts.length && !f.resorts.includes(resort.id)) return false;
   return true;
 }
 
@@ -64,34 +64,35 @@ export function matchesHomeCamera(camera: Camera, f: HomeFilters): boolean {
 
 export function homeResorts(f: HomeFilters): Resort[] {
   return resorts
-    .filter((r) => matchesHomeResort(r, { ...f, resort: null }))
+    .filter((r) => matchesHomeResort(r, { ...f, resorts: [] }))
     .sort((a, b) => a.name.localeCompare(b.name, "sl"));
+}
+
+function keepMatchingResorts(f: HomeFilters): HomeFilters {
+  return { ...f, resorts: f.resorts.filter((id) => matchesHomeResort(resortById[id], { ...f, resorts: [] })) };
 }
 
 export function selectCountry(f: HomeFilters, country: HomeCountry | null): HomeFilters {
   if (f.country === country) return f;
-  const next: HomeFilters = { ...f, country, region: null, resort: null };
-  return next;
+  return keepMatchingResorts({ ...f, country, region: null });
 }
 
 export function selectRegion(f: HomeFilters, region: string | null): HomeFilters {
-  const next = { ...f, region };
-  if (next.resort && !matchesHomeResort(resortById[next.resort], { ...next, resort: null })) next.resort = null;
-  return next;
+  return keepMatchingResorts({ ...f, region });
 }
 
 export function applyHeaderFilter(f: HomeFilters, id: FilterId): HomeFilters {
-  if (id === "all") return { ...EMPTY_HOME_FILTERS };
+  if (id === "all") return { ...EMPTY_HOME_FILTERS, resorts: [] };
   if (id === "video" || id === "panorama" || id === "photo") return { ...f, kind: id };
-  if (id === "avstrija") return { ...f, country: "AT", region: null, resort: null };
-  if (id === "italija") return { ...f, country: "IT", region: null, resort: null };
-  if (id === "dolomiti") return { ...f, country: "IT", region: "dolomiti", resort: null };
-  return { ...f, country: "SI", region: id, resort: null };
+  if (id === "avstrija") return { ...f, country: "AT", region: null, resorts: [] };
+  if (id === "italija") return { ...f, country: "IT", region: null, resorts: [] };
+  if (id === "dolomiti") return { ...f, country: "IT", region: "dolomiti", resorts: [] };
+  return { ...f, country: "SI", region: id, resorts: [] };
 }
 
 export function headerFilters(f: HomeFilters): FilterId[] {
   const ids: FilterId[] = [];
-  if (!f.country && !f.region && !f.resort && f.kind === "all") ids.push("all");
+  if (!f.country && !f.region && !f.resorts.length && f.kind === "all") ids.push("all");
   if (f.kind !== "all") ids.push(f.kind);
   if (f.country === "AT") ids.push("avstrija");
   if (f.country === "IT" && f.region !== "dolomiti") ids.push("italija");
@@ -107,10 +108,12 @@ export function sanitizeHomeFilters(value: unknown): HomeFilters {
   const f: HomeFilters = {
     country,
     region,
-    resort: null,
+    resorts: [],
     kind: HOME_KINDS.some((k) => k.id === v.kind) ? v.kind as HomeKind : "all",
   };
-  if (typeof v.resort === "string" && Object.prototype.hasOwnProperty.call(resortById, v.resort) && matchesHomeResort(resortById[v.resort], f)) f.resort = v.resort;
+  const saved = Array.isArray(v.resorts) ? v.resorts : typeof v.resort === "string" ? [v.resort] : [];
+  f.resorts = [...new Set(saved.filter((id): id is string =>
+    typeof id === "string" && Object.prototype.hasOwnProperty.call(resortById, id) && matchesHomeResort(resortById[id], f)))];
   return f;
 }
 
