@@ -21,6 +21,7 @@ import { Viewer } from "./Viewer";
 import { ProfileButton, ProfileProvider } from "./Profile";
 import { AlertsProvider, IconBell, IconNews, MyAlerts, NewsPage } from "./Extras";
 import { IconTrophyNav, Top10Page, Top10Promo } from "./Top10";
+import { EventsPage } from "./Events";
 
 type TabId = "kamere" | "top10" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
 
@@ -36,6 +37,7 @@ const TABS: { id: TabId; label: string }[] = [
 function tabFromSearch(): TabId {
   if (typeof window === "undefined") return "kamere";
   const value = new URLSearchParams(window.location.search).get("tab");
+  if (value === "dogodki") return "novice";
   return value === "top10" || value === "zemljevid" || value === "priljubljene" || value === "novice" || value === "obvestila" ? value : "kamere";
 }
 
@@ -45,6 +47,9 @@ export function App() {
     return parseResortSlug(window.location.pathname);
   });
   const [tab, setTab] = useState<TabId>(tabFromSearch);
+  const [newsView, setNewsView] = useState<"novice" | "dogodki">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "dogodki" ? "dogodki" : "novice",
+  );
   const [mapFocusResortId, setMapFocusResortId] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
@@ -254,8 +259,8 @@ export function App() {
     node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }
 
-  const title = tab === "top10" ? "Top 10 smučišč" : tab === "novice" ? "Novice" : tab === "obvestila" ? "Moja obvestila" : tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
-  const subtitle = tab === "top10" ? "Najboljše snežne razmere in napoved za danes, jutri in pojutrišnjem." : tab === "novice" ? "Sveže objave smučišč, ki najpogosteje poročajo s prog." : tab === "obvestila" ? "Jutranja sporočila o razmerah na izbranih smučiščih." :
+  const title = tab === "top10" ? "Top 10 smučišč" : tab === "novice" ? (newsView === "dogodki" ? "Dogodki" : "Novice") : tab === "obvestila" ? "Moja obvestila" : tab === "zemljevid" ? "Zemljevid" : tab === "priljubljene" ? "Priljubljene" : "Smučišča";
+  const subtitle = tab === "top10" ? "Najboljše snežne razmere in napoved za danes, jutri in pojutrišnjem." : tab === "novice" ? (newsView === "dogodki" ? "Tekme, nočna smuka, koncerti in zabava na smučiščih v Sloveniji, Avstriji in Italiji." : "Sveže objave smučišč, ki najpogosteje poročajo s prog.") : tab === "obvestila" ? "Jutranja sporočila o razmerah na izbranih smučiščih." :
     tab === "zemljevid"
       ? "Smučišča v Sloveniji, Avstriji in Italiji, s številom kamer."
       : tab === "priljubljene"
@@ -315,6 +320,7 @@ export function App() {
             onOpenCamera={setOpenCamera}
             onToggleFavorite={toggleFavorite}
             onOpenMap={(resortId) => navigateHome("zemljevid", resortId)}
+            onOpenEvents={() => { setNewsView("dogodki"); navigateHome("novice"); }}
             onRefresh={refreshAll}
             onToggleTheme={toggleTheme}
           />
@@ -422,7 +428,15 @@ export function App() {
 
             {(tab === "kamere" || tab === "priljubljene") ? <ClosedResorts items={closedMatches} inline /> : null}
 
-            {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} /> : tab === "novice" ? <NewsPage onOpenResort={navigateToResort} /> : tab === "obvestila" ? <MyAlerts onOpenResort={navigateToResort} /> : tab === "zemljevid" ? (
+            {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} /> : tab === "novice" ? (
+              <>
+                <div className="dg-seg" role="tablist" aria-label="Novice ali dogodki">
+                  <button role="tab" aria-selected={newsView === "novice"} className={newsView === "novice" ? "on" : ""} onClick={() => setNewsView("novice")}>Novice</button>
+                  <button role="tab" aria-selected={newsView === "dogodki"} className={newsView === "dogodki" ? "on" : ""} onClick={() => setNewsView("dogodki")}>Dogodki</button>
+                </div>
+                {newsView === "dogodki" ? <EventsPage onOpenResort={navigateToResort} /> : <NewsPage onOpenResort={navigateToResort} />}
+              </>
+            ) : tab === "obvestila" ? <MyAlerts onOpenResort={navigateToResort} /> : tab === "zemljevid" ? (
               <MapView
                 initialResortId={mapFocusResortId}
                 onOpenCamera={setOpenCamera}

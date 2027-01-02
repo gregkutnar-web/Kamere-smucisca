@@ -18,6 +18,7 @@ import type { Theme } from "@/lib/theme";
 import type { Camera, CameraStatus } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
 import { IconNews, ResortBell, ResortNews } from "./Extras";
+import { ResortEvents } from "./Events";
 import { HeaderBanner } from "./HeaderBanner";
 import { ThemeToggle } from "./ThemeToggle";
 import { ProfileButton } from "./Profile";
@@ -52,6 +53,7 @@ type Props = {
   onOpenCamera: (camera: Camera) => void;
   onToggleFavorite: (id: string) => void;
   onOpenMap: (resortId: string) => void;
+  onOpenEvents: () => void;
   onRefresh: () => void;
   onToggleTheme: (event: MouseEvent<HTMLButtonElement>) => void;
 };
@@ -112,6 +114,7 @@ export function ResortPage({
   onOpenCamera,
   onToggleFavorite,
   onOpenMap,
+  onOpenEvents,
   onRefresh,
   onToggleTheme,
 }: Props) {
@@ -423,6 +426,8 @@ export function ResortPage({
           ))}
         </div>
       </section>
+
+      <ResortEvents key={"dogodki-" + resort.id} resortId={resort.id} onShowAll={onOpenEvents} />
 
       <ResortNews key={resort.id} resortId={resort.id} />
 

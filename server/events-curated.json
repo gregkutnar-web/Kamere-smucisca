@@ -1,0 +1,122 @@
+[
+  {
+    "id": "cur-stari-vrh-nocna",
+    "title": "Nočna smuka na Starem vrhu",
+    "resortId": "stari-vrh",
+    "start": "2027-01-02",
+    "time": "19:00",
+    "type": "nocna",
+    "description": "Osvetljena proga od zgornje postaje sedežnice v dolino, vsak dan od 19.00 do 22.00. Obratovanje je odvisno od razmer.",
+    "url": "https://starivrh.si/aktivnosti/#nocna-smuka",
+    "source": "Smučišče Stari vrh",
+    "recurrence": {
+      "freq": "daily",
+      "from": "2026-12-01",
+      "until": "2027-03-31"
+    }
+  },
+  {
+    "id": "cur-pohorje-nocna",
+    "title": "Nočna smuka na Mariborskem Pohorju",
+    "resortId": "mariborsko-pohorje",
+    "start": "2026-12-28",
+    "end": "2027-01-02",
+    "time": "18:00",
+    "type": "nocna",
+    "description": "Nočna smuka med 18.00 in 21.00 na zgornjem delu Mariborskega Pohorja, obratuje sedežnica Sleme.",
+    "url": "https://www.visitpohorje.si/nocna-smuka-na-pohorje-od-danes-do-2-januarja/",
+    "source": "Visit Pohorje"
+  },
+  {
+    "id": "cur-pohorje-elan-ski-test",
+    "title": "Elan ski test",
+    "resortId": "mariborsko-pohorje",
+    "start": "2027-01-23",
+    "type": "drugo",
+    "description": "Test smuči na Mariborskem Pohorju, po koledarju dogodkov Visit Pohorje.",
+    "url": "https://www.visitpohorje.si/aktivni-koledar/elan-ski-test/",
+    "source": "Visit Pohorje"
+  },
+  {
+    "id": "cur-lech-weisse-ring",
+    "title": "Der Weiße Ring – Das Rennen",
+    "resortId": "lech-zuers",
+    "start": "2027-01-16",
+    "type": "tekma",
+    "description": "Tekma po legendarni progi Der Weiße Ring: trije smuki, štiri žičnice in vzpon.",
+    "url": "https://www.lechzuers.com/en/der-weisse-ring-das-rennen",
+    "source": "Lech Zürs"
+  },
+  {
+    "id": "cur-stanton-dj-oetzi",
+    "title": "DJ Ötzi Gipfeltour",
+    "resortId": "st-anton",
+    "start": "2027-03-24",
+    "type": "zabava",
+    "description": "Koncert in DJ-nastop DJ Ötzija na Gampnu v St. Antonu. Vstop je prost z veljavno smučarsko vozovnico.",
+    "url": "https://www.stantonamarlberg.com/en/events/winter/dj-oetzi-gipfeltour",
+    "source": "St. Anton am Arlberg"
+  },
+  {
+    "id": "cur-stanton-skishow",
+    "title": "Smučarska predstava »Schneetreiben«",
+    "resortId": "st-anton",
+    "start": "2027-01-06",
+    "type": "zabava",
+    "description": "Večerna smučarska predstava, vsako sredo do 10. marca 2027.",
+    "url": "https://www.stantonamarlberg.com/en/events/winter/skishow",
+    "source": "St. Anton am Arlberg",
+    "recurrence": {
+      "freq": "weekly",
+      "weekdays": [
+        3
+      ],
+      "from": "2027-01-06",
+      "until": "2027-03-10"
+    }
+  },
+  {
+    "id": "cur-obertauern-firsttrack-1",
+    "title": "First.Track – prvi na sveže urejeni progi",
+    "resortId": "obertauern",
+    "start": "2027-01-28",
+    "time": "07:30",
+    "type": "drugo",
+    "description": "Zgodnja jutranja smuka po sveže urejeni progi Sonnenlift, nato zajtrk na koči Diktnalm. Vstopnice so v predprodaji.",
+    "url": "https://www.obertauern.com/en/winter/events/firsttrack/firsttrack-1.html",
+    "source": "Obertauern"
+  },
+  {
+    "id": "cur-obertauern-firsttrack-2",
+    "title": "First.Track – prvi na sveže urejeni progi",
+    "resortId": "obertauern",
+    "start": "2027-02-11",
+    "time": "07:30",
+    "type": "drugo",
+    "description": "Zgodnja jutranja smuka po sveže urejeni progi Sonnenlift, nato zajtrk na koči Diktnalm. Vstopnice so v predprodaji.",
+    "url": "https://www.obertauern.com/en/winter/events/firsttrack/firsttrack-2.html",
+    "source": "Obertauern"
+  },
+  {
+    "id": "cur-obertauern-firsttrack-3",
+    "title": "First.Track – prvi na sveže urejeni progi",
+    "resortId": "obertauern",
+    "start": "2027-03-11",
+    "time": "07:30",
+    "type": "drugo",
+    "description": "Zgodnja jutranja smuka po sveže urejeni progi Sonnenlift, nato zajtrk na koči Diktnalm. Vstopnice so v predprodaji.",
+    "url": "https://www.obertauern.com/en/winter/events/firsttrack/firsttrack-3.html",
+    "source": "Obertauern"
+  },
+  {
+    "id": "cur-planica-koncerti",
+    "title": "Koncerti v Areni zabave v Planici",
+    "resortId": "planica",
+    "start": "2027-03-18",
+    "end": "2027-03-21",
+    "type": "zabava",
+    "description": "Zabavni program s koncerti na odru Val 202 v Areni zabave ob finalu svetovnega pokala v smučarskih poletih.",
+    "url": "https://www.planica.si/sl/program",
+    "source": "Planica"
+  }
+]
