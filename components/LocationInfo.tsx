@@ -85,7 +85,7 @@ export function LocationInfo({ geo, place, onUseApprox, onChangePlace }: {
         <div className="loc-approx">
           <div>
             <p><strong>Približno: {shown.name}</strong>{" · "}<button type="button" className="loc-link" onClick={onChangePlace}>spremeni</button></p>
-            <small>{shown.estimated === false ? "Približne lokacije ni bilo mogoče določiti, zato smo predizbrali ta kraj." : "Najbližji kraj s seznama glede na vašo internetno povezavo."}</small>
+            <small>{shown.estimated === false ? "Predizbrani kraj, ker internetna povezava ne razkrije natančnejšega kraja." : "Najbližji kraj s seznama glede na vašo internetno povezavo."}</small>
           </div>
         </div>
       ) : !place && approx ? (

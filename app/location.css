@@ -17,3 +17,4 @@
 .t10-sheet > .t10-places{flex-shrink:1}
 .dg-sheet > *{flex-shrink:0}
 .dg-sheet > .dg-places{min-height:132px}
+.t10-sheet > .t10-places{flex-shrink:0;min-height:132px}
