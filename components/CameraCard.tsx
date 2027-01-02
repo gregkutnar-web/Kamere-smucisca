@@ -8,6 +8,8 @@ import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { IconArrowRight, IconHeart } from "./icons";
 import { LiveImage } from "./LiveImage";
 import { CardBell } from "./Extras";
+import { usePisteSnow } from "./PisteSnow";
+import { pisteDepthText } from "@/lib/piste-snow";
 
 type Props = {
   camera: Camera;
@@ -18,7 +20,36 @@ type Props = {
   onOpen: () => void;
   onToggleFavorite: () => void;
   onOpenResort?: (slug: string) => void;
+  compact?: boolean;
 };
+
+function CompactInfo({ resortId, onOpenResort }: { resortId: string; onOpenResort?: (slug: string) => void }) {
+  const resort = resortById[resortId];
+  const { report, loaded } = usePisteSnow(resortId);
+  if (!resort) return null;
+  const country = resort.country ?? "SI";
+  const flag = country === "AT" ? "🇦🇹" : country === "IT" ? "🇮🇹" : "🇸🇮";
+  const countryName = country === "AT" ? "Avstrija" : country === "IT" ? "Italija" : "Slovenija";
+  return (
+    <div className="compact-card-info">
+      <h2 className="compact-card-title">
+        <a href={resortUrl(resort.id)} title={resort.name} onClick={(event) => {
+          if (!onOpenResort || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onOpenResort(resort.id);
+        }}>
+          <span className="compact-card-flag" role="img" aria-label={countryName}>{flag}</span>
+          <span>{resort.name}</span>
+        </a>
+      </h2>
+      <p className="compact-card-snow" title={"Sneg na progah: " + (loaded ? pisteDepthText(report) : "…")}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3" /></svg>
+        <span className="compact-sr">Sneg na progah: </span>
+        <span>{loaded ? pisteDepthText(report) : "…"}</span>
+      </p>
+    </div>
+  );
+}
 
 export function CameraCard({
   camera,
@@ -29,6 +60,7 @@ export function CameraCard({
   onOpen,
   onToggleFavorite,
   onOpenResort,
+  compact = false,
 }: Props) {
   const resort = resortById[camera.resortId];
   const crop = cropStyle(cropFor(camera.id));
@@ -36,7 +68,7 @@ export function CameraCard({
   const unavailable = still && status?.available === false;
 
   return (
-    <article className="card">
+    <article className={"card" + (compact ? " card-compact" : "")}>
       <button className="media" onClick={onOpen} aria-label={`Odpri ${camera.title}, ${camera.view}`} style={{ width: "100%", padding: 0, border: 0 }}>
         {still ? (
           unavailable ? (
@@ -83,6 +115,7 @@ export function CameraCard({
         ) : null}
       </button>
 
+      {compact ? <CompactInfo resortId={camera.resortId} onOpenResort={onOpenResort} /> : <>
       <div className="card-body">
         <div>
           <h2 className="card-title">{camera.title}</h2>
@@ -146,6 +179,7 @@ export function CameraCard({
           </a>
         </div>
       ) : null}
+      </>}
     </article>
   );
 }

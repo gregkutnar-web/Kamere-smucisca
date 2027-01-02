@@ -50,7 +50,7 @@ type Props = {
   onQueryChange: (value: string) => void;
   onSubmitSearch: () => void;
   onOpenResort: (slug: string) => void;
-  filter: FilterId;
+  filter: FilterId[];
   onFilterChange: (filter: FilterId) => void;
   actions: ReactNode;
 };
@@ -384,7 +384,7 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                       </p>
                       <div className="photo-search-chips" role="group" aria-labelledby={`photo-search-filter-${group.id}`}>
                         {group.filters.map((item) => {
-                          const isActive = filter === item.id;
+                          const isActive = filter.includes(item.id);
                           return (
                             <button
                               key={item.id}
@@ -430,8 +430,8 @@ export function PhotoHeader({ query, onQueryChange, onSubmitSearch, onOpenResort
                       <button
                         key={item.id}
                         type="button"
-                        className={"photo-search-chip" + (filter === item.id ? " active" : "")}
-                        aria-pressed={filter === item.id}
+                        className={"photo-search-chip" + (filter.includes(item.id) ? " active" : "")}
+                        aria-pressed={filter.includes(item.id)}
                         onClick={() => applyFilter(item.id)}
                       >
                         Filter: {item.label}

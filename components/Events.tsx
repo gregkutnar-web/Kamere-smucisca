@@ -423,13 +423,14 @@ function downloadCalendar(e: SkiEvent) {
 }
 
 /* ── spodnje okno / pojavno okno ── */
-function Sheet({ onClose, title, children, footer, popoverAt, branded }: {
+export function Sheet({ onClose, title, children, footer, popoverAt, branded, className }: {
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   popoverAt?: DOMRect | null;
   branded?: boolean;
+  className?: string;
 }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -478,13 +479,17 @@ function Sheet({ onClose, title, children, footer, popoverAt, branded }: {
     const top = Math.max(12, Math.min(anchor.bottom + 8, window.innerHeight - 240));
     style.top = top;
     style.right = Math.max(12, window.innerWidth - anchor.right);
-    style.maxHeight = Math.max(220, window.innerHeight - top - 16);
+    if (className?.includes("hf-sheet")) {
+      const desired = Math.min(720, window.innerHeight - 28);
+      style.top = Math.max(12, Math.min(anchor.bottom + 8, window.innerHeight - desired - 16));
+    }
+    style.maxHeight = Math.max(220, window.innerHeight - Number(style.top) - 16);
   }
   if (drag > 0) style.transform = "translateY(" + drag + "px)";
 
   return createPortal(
     <div className={"dg-sheet-layer" + (isPopover ? " dg-popover-layer" : "")} onClick={(ev) => { if (ev.target === ev.currentTarget) onClose(); }}>
-      <div ref={ref} tabIndex={-1} className={"dg-sheet" + (isPopover ? " dg-popover" : "")} style={style}
+      <div ref={ref} tabIndex={-1} className={"dg-sheet" + (isPopover ? " dg-popover" : "") + (className ? " " + className : "")} style={style}
         role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="dg-sheet-top"
           onTouchStart={(ev) => { if (!desktop) startY.current = ev.touches[0].clientY; }}

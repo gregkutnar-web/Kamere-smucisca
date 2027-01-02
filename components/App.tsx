@@ -1,15 +1,15 @@
 "use client";
 
 import { flushSync } from "react-dom";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { cameras, FILTER_GROUPS, REGION_FILTERS, resortById, resorts, resortSearchText } from "@/lib/catalog";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { cameras, resortById, resorts, resortSearchText } from "@/lib/catalog";
 import { readFavorites, writeFavorites } from "@/lib/favorites";
 import { findClosedResorts } from "@/lib/closed-resorts";
 import { ClosedResorts } from "./ClosedResorts";
 import { normalizeSearch, plural, refreshedLabel } from "@/lib/format";
 import { parseResortSlug, resortUrl } from "@/lib/resorts";
 import { readTheme, writeTheme, type Theme } from "@/lib/theme";
-import { isLiveVideo, type Camera, type CameraStatus, type FilterId } from "@/lib/types";
+import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
 import { HeaderBanner } from "./HeaderBanner";
 import { IconCamera, IconHeart, IconMap, IconMountain, IconRefresh, IconSearch } from "./icons";
@@ -24,6 +24,8 @@ import { ProfileButton, ProfileProvider } from "./Profile";
 import { AlertsProvider, IconBell, IconNews, MyAlerts, NewsPage } from "./Extras";
 import { IconTrophyNav, Top10Page, Top10Promo } from "./Top10";
 import { EventsPage } from "./Events";
+import { HomeFilterBar, HOME_LAYOUT_KEY, readHomeLayout, type HomeLayout } from "./HomeFilters";
+import { applyHeaderFilter, headerFilters, HOME_FILTERS_KEY, matchesHomeCamera, readHomeFilters, type HomeFilters } from "@/lib/home-filters";
 
 type TabId = "kamere" | "top10" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
 
@@ -54,7 +56,8 @@ export function App() {
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "dogodki" ? "dogodki" : "novice",
   );
   const [mapFocusResortId, setMapFocusResortId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<FilterId>("all");
+  const [filter, setFilter] = useState<HomeFilters>(() => typeof window === "undefined" ? { country: null, region: null, resort: null, kind: "all" } : readHomeFilters());
+  const [homeLayout, setHomeLayout] = useState<HomeLayout>(() => typeof window === "undefined" ? "list" : readHomeLayout());
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -65,9 +68,6 @@ export function App() {
   const [openCamera, setOpenCamera] = useState<Camera | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const gridAnchorRef = useRef<HTMLDivElement | null>(null);
-  const filterRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [indicator, setIndicator] = useState({ x: 0, y: 4, w: 0, h: 44, row: "kind" });
-  const [resortPick, setResortPick] = useState<string | null>(null);
 
   useEffect(() => {
     const storedTheme = readTheme();
@@ -174,25 +174,16 @@ export function App() {
   }, [refreshToken]);
 
   useEffect(() => {
-    if (activeResortSlug) return;
-    const node = filterRefs.current[filter];
-    if (!node) return;
-    const row = node.closest<HTMLElement>(".filters");
-    const measure = () => setIndicator({ x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight, row: row?.dataset.row ?? "kind" });
-    measure();
-    if (row && row.scrollWidth > row.clientWidth) {
-      row.scrollTo({ left: Math.max(0, node.offsetLeft - (row.clientWidth - node.offsetWidth) / 2), behavior: "smooth" });
-    }
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [filter, tab, activeResortSlug]);
+    try { localStorage.setItem(HOME_FILTERS_KEY, JSON.stringify(filter)); } catch { /* ni shrambe */ }
+  }, [filter]);
 
-  useEffect(() => setResortPick(null), [filter]);
-
-  const regionResorts = useMemo(
-    () => (REGION_FILTERS.some((item) => item.id === filter) ? resorts.filter((resort) => resort.region === filter) : []),
-    [filter],
-  );
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === HOME_FILTERS_KEY || event.key === null) setFilter(readHomeFilters());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   const navigateToResort = useCallback((slug: string) => {
     const targetUrl = resortUrl(slug);
@@ -213,6 +204,11 @@ export function App() {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
+  function changeHomeLayout(next: HomeLayout) {
+    setHomeLayout(next);
+    try { localStorage.setItem(HOME_LAYOUT_KEY, next); } catch { /* ni shrambe */ }
+  }
+
   const closedMatches = useMemo(() => findClosedResorts(query), [query]);
 
   useEffect(() => {
@@ -231,18 +227,12 @@ export function App() {
       const resort = resortById[camera.resortId];
       if (!resort) return false;
       if (tab === "priljubljene" && !favorites.includes(camera.id)) return false;
-      if (tab !== "priljubljene") {
-        if (filter === "video" && !isLiveVideo(camera)) return false;
-        if (filter === "photo" && camera.kind !== "jpeg") return false;
-        if (filter === "panorama" && camera.kind !== "panorama") return false;
-        if (filter !== "all" && filter !== "video" && filter !== "photo" && filter !== "panorama" && resort.region !== filter) return false;
-        if (resortPick && resort.region === filter && resort.id !== resortPick) return false;
-      }
+      if (tab !== "priljubljene" && !matchesHomeCamera(camera, filter)) return false;
       if (!needle) return true;
       const haystack = normalizeSearch(`${camera.title} ${camera.view} ${resortSearchText(resort)} ${camera.source}`);
       return haystack.includes(needle);
     });
-  }, [favorites, filter, query, tab, resortPick]);
+  }, [favorites, filter, query, tab]);
 
   function toggleFavorite(id: string) {
     setFavorites((current) => {
@@ -321,8 +311,8 @@ export function App() {
           onQueryChange={setQuery}
           onSubmitSearch={scrollToCameras}
           onOpenResort={navigateToResort}
-          filter={filter}
-          onFilterChange={setFilter}
+          filter={headerFilters(filter)}
+          onFilterChange={(next) => setFilter((current) => applyHeaderFilter(current, next))}
           actions={
             <>
               <button className="icon-btn" onClick={refreshAll} aria-label="Osveži kamere">
@@ -417,7 +407,7 @@ export function App() {
             )}
 
             {tab !== "zemljevid" && tab !== "novice" && tab !== "obvestila" && tab !== "top10" ? (
-              <div className={"toolbar" + (showPhotoHeader ? " toolbar-filters-only" : "")} ref={gridAnchorRef}>
+              <div className={"toolbar" + (showPhotoHeader ? " toolbar-filters-only toolbar-home" : "")} ref={gridAnchorRef}>
                 {showPhotoHeader ? null : (
                 <label className={`search ${searchOpen || query ? "expanded" : ""}`}>
                   <IconSearch />
@@ -432,40 +422,16 @@ export function App() {
                 </label>
                 )}
                 {tab === "kamere" ? (
-                  <div className="filter-rows" role="tablist" aria-label="Filtri smučišč">
-                    {(["kind", "region"] as const).map((row) => (
-                      <div key={row} className={`filters filter-row filter-row-${row}`} data-row={row}>
-                        {indicator.row === row ? <span className="pill-indicator" style={{ width: indicator.w, height: indicator.h, transform: `translate(${indicator.x}px, ${indicator.y}px)` }} /> : null}
-                        {FILTER_GROUPS.filter((group) => (group.id === "kind") === (row === "kind")).map((group, groupIndex) => (
-                          <Fragment key={group.id}>
-                            {groupIndex > 0 ? <span className="filter-divider" aria-hidden="true" /> : null}
-                            <div className="filter-group" role="group" aria-label={group.label}>
-                              {group.filters.map((item) => (
-                                <button
-                                  key={item.id}
-                                  ref={(node) => {
-                                    filterRefs.current[item.id] = node;
-                                  }}
-                                  className={`pill ${filter === item.id ? "active" : ""}`}
-                                  onClick={() => setFilter(item.id)}
-                                >
-                                  {item.label}
-                                </button>
-                              ))}
-                            </div>
-                          </Fragment>
-                        ))}
-                      </div>
-                    ))}
-                    {regionResorts.length > 1 ? (
-                      <div className="resort-chips" role="group" aria-label="Smučišča v regiji">
-                        <button className={`resort-chip${resortPick ? "" : " active"}`} aria-pressed={!resortPick} onClick={() => setResortPick(null)}>Vsa</button>
-                        {regionResorts.map((resort) => (
-                          <button key={resort.id} className={`resort-chip${resortPick === resort.id ? " active" : ""}`} aria-pressed={resortPick === resort.id} onClick={() => setResortPick(resort.id)}>{resort.name}</button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
+                  <HomeFilterBar
+                    filters={filter}
+                    onChange={setFilter}
+                    query={query}
+                    onQueryChange={setQuery}
+                    resortCount={new Set(visibleCameras.map((camera) => camera.resortId)).size}
+                    cameraCount={visibleCameras.length}
+                    layout={homeLayout}
+                    onLayoutChange={changeHomeLayout}
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -501,10 +467,11 @@ export function App() {
                   <span>{visibleCameras.length} {plural(visibleCameras.length, "prikazana kamera", "prikazani kameri", "prikazane kamere", "prikazanih kamer")}</span>
                   <span>Samodejna osvežitev na 5 min</span>
                 </div>
-                <div className="grid">
+                <div className={"grid" + (tab === "kamere" && homeLayout === "grid" ? " grid-compact" : "")}>
                   {visibleCameras.map((camera) => (
                     <CameraCard
                       key={camera.id}
+                      compact={tab === "kamere" && homeLayout === "grid"}
                       camera={camera}
                       favorite={favorites.includes(camera.id)}
                       refreshToken={refreshToken}
