@@ -413,7 +413,7 @@ export function ResortPage({
             <CameraCard
               key={camera.id}
               camera={camera}
-              favorite={favorites.includes(camera.id)}
+              favorite={favorites.includes(camera.resortId)}
               refreshToken={refreshToken}
               status={statuses[camera.id]}
               now={now}

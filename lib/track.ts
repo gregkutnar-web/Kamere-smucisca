@@ -1,5 +1,5 @@
 /** Pošlje dogodek lastni statistiki. Brez piškotkov za statistiko; napake tiho prezremo. */
-export type TrackType = "page" | "tab" | "resort" | "camera" | "search" | "event_open" | "event_ics" | "event_share";
+export type TrackType = "page" | "tab" | "resort" | "camera" | "search" | "event_open" | "event_ics" | "event_share" | "favorite";
 
 export function track(type: TrackType, data: { id?: string; label?: string; q?: string; closed?: boolean; ref?: string } = {}): void {
   if (typeof window === "undefined") return;

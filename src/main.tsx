@@ -11,6 +11,7 @@ import "../app/events.css";
 import "../app/stats.css";
 import "../app/location.css";
 import "../app/home-filters.css";
+import "../app/favorites.css";
 import { App } from "../components/App";
 
 const root = document.getElementById("root");

@@ -8,7 +8,7 @@ export const ACCOUNT_SESSION_SECONDS = 90 * 24 * 60 * 60;
 const MAX_SESSIONS_PER_USER = 20;
 const FILE = dataFile("profili.json");
 
-export type Account = { id: string; email: string; passwordHash: string; createdAt: string; updatedAt: string };
+export type Account = { id: string; email: string; passwordHash: string; createdAt: string; updatedAt: string; favorites?: string[] };
 type Session = { userId: string; createdAt: number; expiresAt: number };
 export type AccountStore = { version: 1; users: Record<string, Account>; sessions: Record<string, Session> };
 export type PublicAccount = { id: string; email: string; createdAt: string };

@@ -94,7 +94,7 @@ export function Viewer({ camera, favorite, refreshToken, status, now, onClose, o
                 <IconRefresh />
               </button>
             ) : null}
-            <button className={`heart ${favorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label="Priljubljena kamera">
+            <button className={`heart ${favorite ? "on" : ""}`} data-viewer-favorite="true" aria-pressed={favorite} onClick={onToggleFavorite} aria-label="Priljubljeno smučišče">
               <IconHeart filled={favorite} />
             </button>
             <button className="round-btn" onClick={onClose} aria-label="Zapri">

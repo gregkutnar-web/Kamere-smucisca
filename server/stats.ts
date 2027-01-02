@@ -63,7 +63,7 @@ const SALT_FILE = path.join(DIR, "sol.json");
 const RAW_DAYS = 90;
 const SUMMARY_DAYS = 400;
 
-const CLIENT_TYPES = new Set(["page", "tab", "resort", "camera", "search", "event_open", "event_ics", "event_share"]);
+const CLIENT_TYPES = new Set(["page", "tab", "resort", "camera", "search", "event_open", "event_ics", "event_share", "favorite"]);
 const BOT_RE = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|headless|lighthouse|pagespeed|pingdom|uptime|monitor|curl|wget|python-requests|axios|go-http|scrapy|phantom|puppeteer|playwright/i;
 
 export function ljubljanaDay(date = new Date()): string {

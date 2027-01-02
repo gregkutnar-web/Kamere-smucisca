@@ -3,6 +3,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { accountCookie, addSession, burnPasswordCheck, currentSession, dropSessions, findByEmail, hashPassword, loadAccounts, mutateAccounts, publicAccount, verifyPassword, type Account } from "./accounts-store.ts";
 import { deleteAccountAlerts, deviceAlertCount, ensureDeviceCookie, moveDeviceAlerts } from "./alerts.ts";
 import { isAdminRequest, trackAccount } from "./stats.ts";
+import { resortById, cameraById } from "../lib/catalog.ts";
+
+function favoriteResort(id: unknown): string | null {
+  if (typeof id !== "string" || id.length > 120) return null;
+  if (Object.prototype.hasOwnProperty.call(resortById, id)) return id;
+  if (Object.prototype.hasOwnProperty.call(cameraById, id)) return cameraById[id].resortId;
+  return null;
+}
 
 /**
  * Profili: registracija in prijava z e-pošto in geslom.
@@ -169,6 +177,41 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
   if (method !== "POST") throw new Fail(405, "Metoda ni dovoljena.");
   checkOrigin(req);
+  if (url.pathname === "/api/account/favorites") {
+    const session = await requireSession(req);
+    take("favorites:" + session.user.id, 240, 5 * MIN);
+    const data = await readJsonBody(req, 65536);
+    if (data.userId !== session.user.id) throw new Fail(409, "Profil se je spremenil. Osvežite stran.");
+    const merge = data.merge ?? [];
+    const changes = data.changes ?? [];
+    if (!Array.isArray(merge) || !Array.isArray(changes) || merge.length > 1000 || changes.length > 1000) {
+      throw new Fail(400, "Neveljavne priljubljene.");
+    }
+    if (merge.length === 0 && changes.length === 0) {
+      return json(res, 200, { favorites: session.user.favorites ?? [] });
+    }
+    const favorites = await mutateAccounts((store) => {
+      const user = store.users[session.user.id];
+      if (!user || !store.sessions[session.key]) throw new Fail(401, "Niste prijavljeni. Prijavite se znova.");
+      let next = [...(user.favorites ?? [])];
+      for (const id of merge) {
+        const resort = favoriteResort(id);
+        if (resort && !next.includes(resort)) next.push(resort);
+      }
+      for (const change of changes) {
+        if (!change || typeof change !== "object") continue;
+        const c = change as Record<string, unknown>;
+        const resort = favoriteResort(c.resort);
+        if (!resort || typeof c.on !== "boolean") continue;
+        next = next.filter((id) => id !== resort);
+        if (c.on) next.unshift(resort);
+      }
+      user.favorites = next.slice(0, 1000);
+      user.updatedAt = new Date().toISOString();
+      return user.favorites;
+    });
+    return json(res, 200, { favorites });
+  }
   const ip = clientIp(req);
   take("all:" + ip, 60, 5 * MIN);
   const body = await readJsonBody(req);

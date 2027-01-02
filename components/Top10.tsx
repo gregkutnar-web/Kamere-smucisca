@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { resortById } from "@/lib/catalog";
+import { TopFavoriteButton } from "./FavoriteButton";
 import { resortUrl, weatherCodeSymbol } from "@/lib/resorts";
 import { normalizeSearch } from "@/lib/format";
 import { IconCloud, IconClose, IconSnowflake, IconSun, IconWind } from "./icons";
@@ -218,7 +219,7 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
   );
 }
 
-export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void }) {
+export function Top10Page({ onOpenResort, favorites, onToggleFavorite }: { onOpenResort: (id: string) => void; favorites: string[]; onToggleFavorite: (id: string) => void }) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [day, setDay] = useState(0);
@@ -301,7 +302,7 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
 
       <ol className="t10-list">
         {top.map(({ r, resort, d, distance }, i) => (
-          <li key={resort.id}>
+          <li key={resort.id} className="t10-favorite-row">
             <a className={"t10-card" + (i < 3 ? " t10-podium t10-p" + (i + 1) : "")} href={resortUrl(resort.id)} onClick={(e) => { e.preventDefault(); onOpenResort(resort.id); }} aria-label={i + 1 + ". " + resort.name + ", ocena " + d.score + " od 100"}>
               <span className="t10-rank">{i + 1}</span>
               <Thumb thumb={r.thumb} name={resort.name} />
@@ -324,6 +325,7 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
                 <span className="t10-bar" aria-hidden="true"><span style={{ width: d.score + "%" }} /></span>
               </span>
             </a>
+            <TopFavoriteButton favorite={favorites.includes(resort.id)} name={resort.name} onToggle={() => onToggleFavorite(resort.id)} />
           </li>
         ))}
       </ol>

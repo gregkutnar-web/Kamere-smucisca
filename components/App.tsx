@@ -3,7 +3,8 @@
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { cameras, resortById, resorts, resortSearchText } from "@/lib/catalog";
-import { readFavorites, writeFavorites } from "@/lib/favorites";
+import { favoriteResortId, readFavorites, readFavoriteSync, writeFavorites, writeFavoriteSync } from "@/lib/favorites";
+import { FavoriteBridge, FAVORITE_EVENT } from "./FavoriteBridge";
 import { findClosedResorts } from "@/lib/closed-resorts";
 import { ClosedResorts } from "./ClosedResorts";
 import { normalizeSearch, plural, refreshedLabel } from "@/lib/format";
@@ -26,6 +27,8 @@ import { IconTrophyNav, Top10Page, Top10Promo } from "./Top10";
 import { EventsPage } from "./Events";
 import { HomeFilterBar, HOME_LAYOUT_KEY, readHomeLayout, type HomeLayout } from "./HomeFilters";
 import { applyHeaderFilter, headerFilters, HOME_FILTERS_KEY, matchesHomeCamera, readHomeFilters, type HomeFilters } from "@/lib/home-filters";
+
+type ReactFavoritesUpdate = string[] | ((current: string[]) => string[]);
 
 type TabId = "kamere" | "top10" | "zemljevid" | "priljubljene" | "novice" | "obvestila";
 
@@ -60,7 +63,7 @@ export function App() {
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(() => typeof window === "undefined" ? "list" : readHomeLayout());
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>(() => readFavorites());
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [refreshToken, setRefreshToken] = useState(() => Date.now());
   const [statuses, setStatuses] = useState<Record<string, CameraStatus>>({});
@@ -73,7 +76,7 @@ export function App() {
     const storedTheme = readTheme();
     setTheme(storedTheme);
     document.documentElement.dataset.theme = storedTheme;
-    setFavorites(readFavorites());
+    updateFavorites(readFavorites());
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
@@ -226,7 +229,7 @@ export function App() {
     return cameras.filter((camera) => {
       const resort = resortById[camera.resortId];
       if (!resort) return false;
-      if (tab === "priljubljene" && !favorites.includes(camera.id)) return false;
+      if (tab === "priljubljene" && !favorites.includes(camera.resortId)) return false;
       if (tab !== "priljubljene" && !matchesHomeCamera(camera, filter)) return false;
       if (!needle) return true;
       const haystack = normalizeSearch(`${camera.title} ${camera.view} ${resortSearchText(resort)} ${camera.source}`);
@@ -234,12 +237,30 @@ export function App() {
     });
   }, [favorites, filter, query, tab]);
 
+  const favoritesRef = useRef(favorites);
+  favoritesRef.current = favorites;
+  const updateFavorites = useCallback((next: ReactFavoritesUpdate) => {
+    const value = typeof next === "function" ? next(favoritesRef.current) : next;
+    favoritesRef.current = value;
+    setFavorites(value);
+  }, []);
   function toggleFavorite(id: string) {
-    setFavorites((current) => {
-      const next = current.includes(id) ? current.filter((item) => item !== id) : [id, ...current];
-      writeFavorites(next);
-      return next;
-    });
+    const resort = favoriteResortId(id);
+    if (!resort) return;
+    const sync = readFavoriteSync();
+    const current = favoritesRef.current;
+    const added = !current.includes(resort);
+    const next = added ? [resort, ...current] : current.filter((item) => item !== resort);
+    if (sync.active) {
+      sync.pending = [...sync.pending, { resort, on: added }];
+    } else {
+      sync.guest = added ? [resort, ...sync.guest.filter((item) => item !== resort)] : sync.guest.filter((item) => item !== resort);
+    }
+    writeFavorites(next);
+    writeFavoriteSync(sync);
+    updateFavorites(next);
+    track("favorite", { id: resort, label: added ? "add" : "remove" });
+    window.dispatchEvent(new CustomEvent(FAVORITE_EVENT, { detail: { added } }));
   }
 
   function refreshAll() {
@@ -437,7 +458,7 @@ export function App() {
 
             {(tab === "kamere" || tab === "priljubljene") ? <ClosedResorts items={closedMatches} inline /> : null}
 
-            {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} /> : tab === "novice" ? (
+            {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} favorites={favorites} onToggleFavorite={toggleFavorite} /> : tab === "novice" ? (
               <>
                 <div className="dg-seg" role="tablist" aria-label="Novice ali dogodki">
                   <button role="tab" aria-selected={newsView === "novice"} className={newsView === "novice" ? "on" : ""} onClick={() => { setNewsView("novice"); const u = new URL(window.location.href); u.searchParams.set("tab", "novice"); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); }}>Novice</button>
@@ -472,7 +493,7 @@ export function App() {
                       key={camera.id}
                       compact={tab === "kamere" && homeLayout === "grid"}
                       camera={camera}
-                      favorite={favorites.includes(camera.id)}
+                      favorite={favorites.includes(camera.resortId)}
                       refreshToken={refreshToken}
                       status={statuses[camera.id]}
                       now={now}
@@ -514,7 +535,7 @@ export function App() {
       {openCamera ? (
         <Viewer
           camera={openCamera}
-          favorite={favorites.includes(openCamera.id)}
+          favorite={favorites.includes(openCamera.resortId)}
           refreshToken={refreshToken}
           status={statuses[openCamera.id]}
           now={now}
@@ -525,6 +546,7 @@ export function App() {
       ) : null}
 
     </div>
+    <FavoriteBridge update={updateFavorites} />
     </AlertsProvider>
     </ProfileProvider>
   );

@@ -5,7 +5,8 @@ import { cropFor, cropStyle } from "@/lib/crop";
 import { refreshedLabel } from "@/lib/format";
 import { resortUrl } from "@/lib/resorts";
 import { isLiveVideo, type Camera, type CameraStatus } from "@/lib/types";
-import { IconArrowRight, IconHeart } from "./icons";
+import { IconArrowRight } from "./icons";
+import { FavoriteButton } from "./FavoriteButton";
 import { LiveImage } from "./LiveImage";
 import { CardBell } from "./Extras";
 import { usePisteSnow } from "./PisteSnow";
@@ -69,6 +70,7 @@ export function CameraCard({
 
   return (
     <article className={"card" + (compact ? " card-compact" : "")}>
+      <div className="card-media-wrap">
       <button className="media" onClick={onOpen} aria-label={`Odpri ${camera.title}, ${camera.view}`} style={{ width: "100%", padding: 0, border: 0 }}>
         {still ? (
           unavailable ? (
@@ -114,6 +116,8 @@ export function CameraCard({
           </div>
         ) : null}
       </button>
+      <FavoriteButton favorite={favorite} name={resort?.name ?? camera.title} onToggle={onToggleFavorite} />
+      </div>
 
       {compact ? <CompactInfo resortId={camera.resortId} onOpenResort={onOpenResort} /> : <>
       <div className="card-body">
@@ -133,14 +137,6 @@ export function CameraCard({
         </div>
         <div className="al-bells">
         {onOpenResort ? <CardBell resortId={camera.resortId} /> : null}
-        <button
-          className={`heart ${favorite ? "on" : ""}`}
-          aria-pressed={favorite}
-          aria-label={favorite ? "Odstrani iz priljubljenih" : "Dodaj med priljubljene"}
-          onClick={onToggleFavorite}
-        >
-          <IconHeart filled={favorite} />
-        </button>
         </div>
       </div>
 
