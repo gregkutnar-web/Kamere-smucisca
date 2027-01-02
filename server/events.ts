@@ -4,6 +4,7 @@ import path from "node:path";
 import { resortById } from "../lib/catalog.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
 import curatedJson from "./events-curated.json" with { type: "json" };
+import fisSnapshot from "./events-fis-snapshot.json" with { type: "json" };
 
 /**
  * Dogodki na smučiščih.
@@ -264,21 +265,50 @@ async function fetchFis(): Promise<SkiEvent[]> {
     const mm = ((m - 1 + k) % 12) + 1;
     months.push(pad(mm));
   }
-  const jobs: Promise<SkiEvent[]>[] = [];
+  const urls: { url: string; sector: string }[] = [];
   for (const s of FIS_SECTORS) {
     for (const mm of months) {
       const yy = Number(mm) >= 7 ? season - 1 : season;
-      jobs.push(
-        fetchText("https://www.fis-ski.com/DB/general/calendar-results.html?sectorcode=" + s + "&seasoncode=" + season + "&seasonmonth=" + mm + "-" + yy)
-          .then((html) => parseFisPage(html, s, season)),
-      );
+      urls.push({ url: "https://www.fis-ski.com/DB/general/calendar-results.html?sectorcode=" + s + "&seasoncode=" + season + "&seasonmonth=" + mm + "-" + yy, sector: s });
     }
   }
-  const results = await Promise.allSettled(jobs);
-  const ok = results.filter((r): r is PromiseFulfilledResult<SkiEvent[]> => r.status === "fulfilled");
-  if (ok.length === 0) throw new Error("FIS ni dosegljiv");
+  // Omejimo sočasne prenose, ker so strani koledarja FIS velike.
+  const results: SkiEvent[][] = [];
+  const errors: string[] = [];
+  let next = 0;
+  async function worker() {
+    while (next < urls.length) {
+      const job = urls[next++];
+      try {
+        let html: string;
+        try { html = await fetchText(job.url); }
+        catch (first) {
+          if (results.length === 0 && errors.length >= 2) throw first;
+          await new Promise((r) => setTimeout(r, 800));
+          html = await fetchText(job.url);
+        }
+        results.push(parseFisPage(html, job.sector, season));
+      } catch (err) {
+        const e = err as Error & { cause?: { code?: string } };
+        errors.push(e.message + (e.cause?.code ? " (" + e.cause.code + ")" : ""));
+      }
+      // Če FIS s strežnika sploh ni dosegljiv, ne čakamo na vse strani.
+      if (results.length === 0 && errors.length >= 3) { next = urls.length; }
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  if (results.length === 0) {
+    const reason = [...new Set(errors)].join("; ");
+    console.warn("[dogodki] FIS ni dosegljiv:", reason);
+    throw new Error("FIS ni dosegljiv" + (reason ? ": " + reason : ""));
+  }
+  if (errors.length) {
+    console.warn("[dogodki] Del koledarja FIS ni dosegljiv:", [...new Set(errors)].join("; "));
+    // Ne nadomestimo popolnega seznama z delnim.
+    throw new Error("Del koledarja FIS ni dosegljiv");
+  }
   const map = new Map<string, SkiEvent>();
-  for (const r of ok) for (const e of r.value) map.set(e.id, e);
+  for (const r of results) for (const e of r) map.set(e.id, e);
   // Big Air na Kreischbergu je v koledarju dvakrat (deskanje in freestyle) – združimo.
   const list = [...map.values()];
   const merged: SkiEvent[] = [];
@@ -580,6 +610,8 @@ async function loadDisk() {
   if (diskLoaded) return;
   diskLoaded = true;
   try { disk = JSON.parse(await readFile(CACHE_PATH, "utf8")) as CacheFile; } catch { disk = { savedAt: "", sources: {} }; }
+  const snapshot = fisSnapshot as { fetchedAt: string; events: SkiEvent[] };
+  if (!disk!.sources.fis || disk!.sources.fis.fetchedAt < snapshot.fetchedAt) disk!.sources.fis = snapshot;
 }
 async function saveDisk() {
   if (!disk) return;
