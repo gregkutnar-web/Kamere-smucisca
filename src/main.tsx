@@ -9,6 +9,7 @@ import "../app/alps.css";
 import "../app/top10.css";
 import "../app/events.css";
 import "../app/stats.css";
+import "../app/location.css";
 import { App } from "../components/App";
 
 const root = document.getElementById("root");

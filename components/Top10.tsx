@@ -4,6 +4,8 @@ import { resortById } from "@/lib/catalog";
 import { resortUrl, weatherCodeSymbol } from "@/lib/resorts";
 import { normalizeSearch } from "@/lib/format";
 import { IconCloud, IconClose, IconSnowflake, IconSun, IconWind } from "./icons";
+import { LocationInfo, locateHint } from "./LocationInfo";
+import { rememberLocationChoice, useApproximateDefault, useGeolocation } from "@/lib/location";
 import { pisteDepthText, pisteSlopesText, pisteSourceText, type PisteSnow } from "@/lib/piste-snow";
 
 type DayData = {
@@ -20,7 +22,7 @@ type DayData = {
 };
 type ResortData = { id: string; elevation: number | null; thumb: { cameraId: string; url: string } | null; days: (DayData | null)[]; piste?: PisteSnow | null };
 type Payload = { updatedAt: string; dates: string[]; resorts: ResortData[] };
-type Place = { name: string; lat: number; lng: number; detail?: string; source: "geo" | "place" };
+type Place = { name: string; lat: number; lng: number; detail?: string; source: "geo" | "place" | "approx"; estimated?: boolean };
 type Prefs = { place: Place | null; radius: number | null };
 
 const PREFS_KEY = "smucisca:top10";
@@ -113,9 +115,17 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
   const titleId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const latest = useRef({ prefs, onChange, onClose });
+  latest.current = { prefs, onChange, onClose };
+  const geo = useGeolocation((c) => {
+    const l = latest.current;
+    l.onChange({ ...l.prefs, place: { name: "Moja lokacija", lat: c.lat, lng: c.lng, source: "geo" } });
+    rememberLocationChoice("geo");
+    l.onClose();
+  });
+  const { locate, locating } = geo;
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -149,24 +159,6 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
   const extra = remote.filter((r) => !local.some((l) => normalizeSearch(l.name) === normalizeSearch(r.name)));
   const results = [...local, ...extra];
 
-  function locate() {
-    if (!navigator.geolocation) { setGeoError("Ta brskalnik ne podpira lokacije. Izberite kraj s seznama."); return; }
-    setLocating(true);
-    setGeoError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        onChange({ ...prefs, place: { name: "Moja lokacija", lat: pos.coords.latitude, lng: pos.coords.longitude, source: "geo" } });
-        onClose();
-      },
-      (err) => {
-        setLocating(false);
-        setGeoError(err.code === err.PERMISSION_DENIED ? "Dostop do lokacije ni dovoljen. Izberite kraj s seznama ali ga poiščite." : "Lokacije ni bilo mogoče določiti. Izberite kraj s seznama.");
-      },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 5 * 60_000 },
-    );
-  }
-
   const idx = Math.max(0, RADII.indexOf(prefs.radius));
 
   return createPortal(
@@ -180,19 +172,21 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
 
         <button type="button" className="t10-locate" onClick={locate} disabled={locating}>
           <span className="t10-locate-icon"><IconLocate /></span>
-          <span><strong>{locating ? "Določam lokacijo …" : "Uporabi mojo lokacijo"}</strong><small>Brskalnik vas bo vprašal za dovoljenje.</small></span>
+          <span><strong>{locating ? "Določam lokacijo …" : "Uporabi mojo lokacijo"}</strong><small>{locateHint(geo)}</small></span>
         </button>
-        {geoError ? <p className="t10-geo-error" role="alert">{geoError}</p> : null}
+        <LocationInfo geo={geo} place={prefs.place}
+          onUseApprox={(p) => { rememberLocationChoice("approx"); onChange({ ...prefs, place: { name: p.name, lat: p.lat, lng: p.lng, source: "approx", estimated: p.estimated } }); }}
+          onChangePlace={() => { searchRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); searchRef.current?.focus({ preventScroll: true }); }} />
 
         <label className="t10-search">
           <IconSearchSmall />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Poišči kraj, npr. Kranj" aria-label="Poišči kraj" autoComplete="off" />
+          <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Poišči kraj, npr. Kranj" aria-label="Poišči kraj" autoComplete="off" />
         </label>
         <div className="t10-places" role="listbox" aria-label="Kraji">
           {results.map((p) => {
-            const on = prefs.place?.source === "place" && prefs.place.name === p.name;
+            const on = Boolean(prefs.place && prefs.place.source !== "geo" && prefs.place.name === p.name);
             return (
-              <button key={p.name + p.lat} type="button" role="option" aria-selected={on} className={"t10-place" + (on ? " on" : "")} onClick={() => { onChange({ ...prefs, place: { ...p, source: "place" } }); }}>
+              <button key={p.name + p.lat} type="button" role="option" aria-selected={on} className={"t10-place" + (on ? " on" : "")} onClick={() => { rememberLocationChoice("place"); geo.clear(); onChange({ ...prefs, place: { ...p, source: "place" } }); }}>
                 <IconPin /><span className="t10-place-name">{p.name}</span>{p.detail ? <span className="t10-place-detail">{p.detail}</span> : null}
                 {on ? <span className="t10-place-check" aria-hidden="true">✓</span> : null}
               </button>
@@ -216,6 +210,7 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
           </div>
           <p className="t10-note">Razdalja je zračna razdalja (v ravni črti), ne dolžina poti.</p>
         </div>
+        {prefs.place ? <button type="button" className="loc-link" onClick={() => { rememberLocationChoice("none"); onChange({ ...prefs, place: null }); onClose(); }}>Počisti lokacijo in prikaži vsa smučišča</button> : null}
         <button type="button" className="primary-btn t10-done" onClick={onClose}>Prikaži Top 10</button>
       </div>
     </div>,
@@ -233,6 +228,12 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
   const dayRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const setPrefs = (p: Prefs) => { setPrefsState(p); writePrefs(p); };
+  useApproximateDefault((p) => {
+    const current = readPrefs();
+    const next: Prefs = { ...current, place: { name: p.name, lat: p.lat, lng: p.lng, source: "approx", estimated: p.estimated } };
+    setPrefsState(next);
+    writePrefs(next);
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -266,6 +267,14 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
   return (
     <div className="t10">
       <section className="t10-controls" aria-label="Nastavitve lestvice">
+        <button type="button" className="t10-where" onClick={() => setSheet(true)} aria-haspopup="dialog">
+          <span className="t10-where-icon">{prefs.place?.source === "geo" ? <IconLocate /> : <IconPin />}</span>
+          <span className="t10-where-text">
+            <small>Od kod in kako daleč{prefs.place?.source === "approx" ? " · " + radiusLabel(prefs.radius) : ""}</small>
+            <strong>{placeName ? (prefs.place?.source === "approx" ? "Približno: " + placeName + " · spremeni" : placeName + " · " + radiusLabel(prefs.radius)) : "Vsa smučišča · izberi lokacijo"}</strong>
+          </span>
+          {prefs.place?.source === "approx" ? null : <span className="t10-where-edit">Spremeni</span>}
+        </button>
         <div className="t10-days" role="tablist" aria-label="Dan">
           {DAY_LABELS.map((label, i) => (
             <button key={label} ref={(el) => { dayRefs.current[i] = el; }} type="button" role="tab" aria-selected={day === i} className={"t10-day" + (day === i ? " on" : "")}
@@ -276,14 +285,6 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
             </button>
           ))}
         </div>
-        <button type="button" className="t10-where" onClick={() => setSheet(true)} aria-haspopup="dialog">
-          <span className="t10-where-icon">{prefs.place?.source === "geo" ? <IconLocate /> : <IconPin />}</span>
-          <span className="t10-where-text">
-            <small>Od kod in kako daleč</small>
-            <strong>{placeName ? placeName + " · " + radiusLabel(prefs.radius) : "Vsa smučišča · izberi lokacijo"}</strong>
-          </span>
-          <span className="t10-where-edit">Spremeni</span>
-        </button>
       </section>
 
       <div className="t10-meta">

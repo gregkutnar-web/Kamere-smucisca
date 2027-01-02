@@ -3,6 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import { createPortal } from "react-dom";
 import { resortById, resorts } from "@/lib/catalog";
 import { normalizeSearch } from "@/lib/format";
+import { LocationInfo, locateHint } from "./LocationInfo";
+import { rememberLocationChoice, useApproximateDefault, useGeolocation } from "@/lib/location";
 
 export type EventType = "tekma" | "nocna" | "zabava" | "druzinski" | "drugo";
 export type SkiEvent = {
@@ -110,7 +112,7 @@ function groupOf(e: SkiEvent, today: string): Group {
 }
 
 /* ── lokacija in radij (skupna nastavitev s Top 10) ── */
-type Place = { name: string; lat: number; lng: number; detail?: string };
+type Place = { name: string; lat: number; lng: number; detail?: string; source?: "geo" | "place" | "approx"; estimated?: boolean };
 type Prefs = { place: Place | null; radius: number | null };
 const PREFS_KEY = "smucisca:top10";
 const RADII: (number | null)[] = [50, 100, 150, 200, 300, 500, null];
@@ -167,9 +169,17 @@ function TypeIcon({ type }: { type: EventType }) {
 function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: Prefs) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<Place[]>([]);
-  const [locating, setLocating] = useState(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
   const titleId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const latest = useRef({ prefs, onChange, onClose });
+  latest.current = { prefs, onChange, onClose };
+  const geo = useGeolocation((c) => {
+    const l = latest.current;
+    l.onChange({ ...l.prefs, place: { name: "Moja lokacija", lat: c.lat, lng: c.lng, source: "geo" } });
+    rememberLocationChoice("geo");
+    l.onClose();
+  });
+  const { locate, locating } = geo;
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -199,17 +209,6 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
     return [...local, ...remote.filter((r) => !names.has(normalizeSearch(r.name)))].slice(0, 20);
   }, [query, remote]);
 
-  function locate() {
-    if (!navigator.geolocation) { setGeoError("Ta brskalnik ne podpira lokacije. Izberite kraj s seznama."); return; }
-    setLocating(true);
-    setGeoError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setLocating(false); onChange({ ...prefs, place: { name: "Moja lokacija", lat: pos.coords.latitude, lng: pos.coords.longitude } }); onClose(); },
-      () => { setLocating(false); setGeoError("Lokacije ni bilo mogoče pridobiti. Izberite kraj s seznama."); },
-      { timeout: 10000 },
-    );
-  }
-
   const idx = Math.max(0, RADII.indexOf(prefs.radius));
   return createPortal(
     <div className="dg-sheet-layer" onClick={onClose}>
@@ -219,15 +218,17 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
           <h2 id={titleId}>Dogodki v bližini</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Zapri">✕</button>
         </div>
-        <button className="dg-locate" onClick={locate} disabled={locating}><IconLocate />{locating ? "Iščem lokacijo …" : "Uporabi mojo lokacijo"}</button>
-        {geoError ? <p className="dg-note">{geoError}</p> : null}
+        <button className="dg-locate" onClick={locate} disabled={locating} title={locateHint(geo)}><IconLocate />{locating ? "Iščem lokacijo …" : "Uporabi mojo lokacijo"}</button>
+        <LocationInfo geo={geo} place={prefs.place}
+          onUseApprox={(p) => { rememberLocationChoice("approx"); onChange({ ...prefs, place: { name: p.name, lat: p.lat, lng: p.lng, source: "approx", estimated: p.estimated } }); }}
+          onChangePlace={() => { searchRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); searchRef.current?.focus({ preventScroll: true }); }} />
         <label className="dg-search">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Vpišite kraj, npr. Ljubljana" aria-label="Iskanje kraja" />
+          <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Vpišite kraj, npr. Ljubljana" aria-label="Iskanje kraja" />
         </label>
         <ul className="dg-places">
-          {list.map((p) => (
+          {(!query.trim() && prefs.place?.source === "approx" && !list.some((p) => p.name === prefs.place!.name) ? [prefs.place, ...list] : list).map((p) => (
             <li key={p.name + p.lat}>
-              <button className={prefs.place && prefs.place.name === p.name ? "on" : ""} onClick={() => { onChange({ ...prefs, place: p }); }}>
+              <button className={prefs.place && prefs.place.name === p.name ? "on" : ""} onClick={() => { rememberLocationChoice("place"); geo.clear(); onChange({ ...prefs, place: { ...p, source: "place", estimated: undefined } }); }}>
                 <IconPin /><span>{p.name}</span>{p.detail ? <small>{p.detail}</small> : null}
               </button>
             </li>
@@ -243,7 +244,7 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
           </div>
         </div>
         <div className="dg-sheet-foot">
-          {prefs.place ? <button className="dg-clear" onClick={() => { onChange({ place: null, radius: prefs.radius }); onClose(); }}>Počisti lokacijo</button> : null}
+          {prefs.place ? <button className="dg-clear" onClick={() => { rememberLocationChoice("none"); onChange({ place: null, radius: prefs.radius }); onClose(); }}>Počisti lokacijo</button> : null}
           <button className="dg-done" onClick={onClose}>Končano</button>
         </div>
       </div>
@@ -647,6 +648,11 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState<Filters>(() => readFilters());
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs());
+  useApproximateDefault((p) => {
+    const next: Prefs = { ...readPrefs(), place: { name: p.name, lat: p.lat, lng: p.lng, source: "approx", estimated: p.estimated } };
+    setPrefs(next);
+    writePrefs(next);
+  });
   const [sheet, setSheet] = useState<"filters" | "place" | null>(null);
   const [selected, setSelected] = useState<SkiEvent | null>(null);
   useEffect(() => {
@@ -739,7 +745,7 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
   const summary = [
     country ? COUNTRIES.find((c) => c.id === country)?.label : "",
     resort ? resortById[resort]?.name : "",
-    near && prefs.place ? prefs.place.name + (prefs.radius !== null ? " · " + prefs.radius + " km" : "") : "",
+    near && prefs.place ? (prefs.place.source === "approx" ? "Približno: " : "") + prefs.place.name + (prefs.radius !== null ? " · " + prefs.radius + " km" : "") : "",
   ].filter(Boolean).join(" · ");
 
   const detailsDistance = selected && prefs.place && resortById[selected.resortId]
@@ -836,7 +842,7 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
             <legend>V bližini</legend>
             <div className="dg-near-toggle">
               <div>
-                <strong>{prefs.place ? prefs.place.name : "Ni izbrane lokacije"}</strong>
+                <strong>{prefs.place ? (prefs.place.source === "approx" ? "Približno: " + prefs.place.name : prefs.place.name) : "Ni izbrane lokacije"}</strong>
                 <p className="dg-note">{prefs.place ? "Lokacija je skupna z lestvico Top 10." : "Izberite kraj ali uporabite svojo lokacijo."}</p>
               </div>
               <button type="button" role="switch" aria-checked={near && Boolean(prefs.place)} aria-label="Prikaži samo dogodke v bližini"
@@ -846,7 +852,7 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
               </button>
             </div>
             <button type="button" className="dg-near" onClick={() => setSheet("place")}>
-              <IconPin /><span>{prefs.place ? "Spremeni lokacijo in oddaljenost" : "Izberi lokacijo"}</span>
+              <IconPin /><span>{prefs.place ? (prefs.place.source === "approx" ? "Približno: " + prefs.place.name + " · spremeni" : "Spremeni lokacijo in oddaljenost") : "Izberi lokacijo"}</span>
               {prefs.place ? <strong className="dg-near-radius">{radiusLabel(prefs.radius)}</strong> : null}
             </button>
             {prefs.place ? (

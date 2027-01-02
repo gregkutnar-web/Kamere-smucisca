@@ -1,0 +1,19 @@
+
+/* Lokacija: mirna obvestila in približen kraj */
+.loc-info{display:flex;gap:.7rem;align-items:flex-start;flex-shrink:0;padding:.85rem .9rem;border-radius:18px;background:var(--accent-soft);color:var(--ink);text-align:left}
+.loc-info-icon{display:inline-flex;flex-shrink:0;color:var(--accent-ink);margin-top:1px}
+.loc-info-body{min-width:0;flex:1;font-size:.85rem;line-height:1.45}
+.loc-info-body strong{display:block;font-size:.92rem;margin-bottom:.2rem}
+.loc-info-body p{margin:0;color:var(--ink)}
+.loc-info-body ol{margin:.55rem 0 0;padding-left:1.2rem;display:flex;flex-direction:column;gap:.3rem}
+.loc-info-body details{margin-top:.5rem}
+.loc-info-body summary{cursor:pointer;color:var(--accent-ink);font-weight:620}
+.loc-action{margin-top:.7rem;border:0;border-radius:999px;padding:.5rem .95rem;min-height:38px;background:var(--card-strong);color:var(--accent-ink);font:inherit;font-weight:680;cursor:pointer}
+.loc-approx{flex-shrink:0;padding:.7rem .9rem;border-radius:16px;background:var(--canvas);color:var(--ink);font-size:.88rem;line-height:1.4}
+.loc-approx p{margin:0}
+.loc-approx small{display:block;margin-top:.15rem;color:var(--muted);font-size:.75rem}
+.loc-link{border:0;padding:0;background:none;color:var(--accent-ink);font:inherit;font-weight:680;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.t10-sheet > *,.dg-sheet > .loc-info{flex-shrink:0}
+.t10-sheet > .t10-places{flex-shrink:1}
+.dg-sheet > *{flex-shrink:0}
+.dg-sheet > .dg-places{min-height:132px}

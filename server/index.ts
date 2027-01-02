@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { handleTop10, isTop10Path } from "./top10.ts";
+import { handleLocation } from "./location.ts";
 import { handleStats, isStatsPath } from "./stats.ts";
 import { getPisteSnow } from "./piste-snow.ts";
 import { handleEvents, isEventsPath } from "./events.ts";
@@ -410,6 +411,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+    res.setHeader("Permissions-Policy", "geolocation=(self)");
 
     if (url.pathname === "/prijava") {
       if (req.method === "POST") {
@@ -502,6 +504,10 @@ const server = createServer(async (req, res) => {
     }
     if (isTop10Path(url.pathname)) {
       await handleTop10(req, res, url);
+      return;
+    }
+    if (url.pathname === "/api/location") {
+      handleLocation(req, res);
       return;
     }
     if (url.pathname === "/api/piste-snow") {
