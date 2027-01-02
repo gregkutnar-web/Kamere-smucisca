@@ -448,6 +448,39 @@ export function Sheet({ onClose, title, children, footer, popoverAt, branded, cl
     return () => mq.removeEventListener("change", change);
   }, []);
   useEffect(() => setAnchor(popoverAt ?? null), [popoverAt]);
+  const hasFooter = Boolean(footer);
+  const [viewport, setViewport] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!hasFooter || !vv || desktop) { setViewport(null); return; }
+    const update = () => {
+      // iOS prekriva del strani s tipkovnico, ne da bi vedno zmanjšal celotno okno.
+      if (vv.scale <= 1.05 && window.innerHeight - vv.height > 100) {
+        setViewport({ top: vv.offsetTop, height: vv.height });
+      } else {
+        setViewport(null);
+      }
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      setViewport(null);
+    };
+  }, [hasFooter, desktop]);
+
+  useEffect(() => {
+    if (!viewport) return;
+    const active = document.activeElement as HTMLElement | null;
+    const content = ref.current?.querySelector<HTMLElement>(".dg-sheet-content");
+    if (!active || !content || !content.contains(active)) return;
+    const a = active.getBoundingClientRect();
+    const c = content.getBoundingClientRect();
+    if (a.bottom > c.bottom - 8) content.scrollTop += a.bottom - c.bottom + 8;
+    else if (a.top < c.top + 8) content.scrollTop -= c.top - a.top + 8;
+  }, [viewport]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -488,8 +521,9 @@ export function Sheet({ onClose, title, children, footer, popoverAt, branded, cl
   if (drag > 0) style.transform = "translateY(" + drag + "px)";
 
   return createPortal(
-    <div className={"dg-sheet-layer" + (isPopover ? " dg-popover-layer" : "")} onClick={(ev) => { if (ev.target === ev.currentTarget) onClose(); }}>
-      <div ref={ref} tabIndex={-1} className={"dg-sheet" + (isPopover ? " dg-popover" : "") + (className ? " " + className : "")} style={style}
+    <div className={"dg-sheet-layer" + (isPopover ? " dg-popover-layer" : "") + (viewport ? " dg-keyboard-open" : "")}
+      style={viewport ? { top: viewport.top, bottom: "auto", height: viewport.height } : undefined} onClick={(ev) => { if (ev.target === ev.currentTarget) onClose(); }}>
+      <div ref={ref} tabIndex={-1} className={"dg-sheet" + (hasFooter ? " dg-sheet-pinned" : "") + (isPopover ? " dg-popover" : "") + (className ? " " + className : "")} style={style}
         role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="dg-sheet-top"
           onTouchStart={(ev) => { if (!desktop) startY.current = ev.touches[0].clientY; }}
