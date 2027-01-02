@@ -23,7 +23,7 @@ import {
   sessionCookie,
 } from "./auth.ts";
 import { handleAlerts, handleUnsubscribeRoute, isAlertsPath, isUnsubscribePath, startDailyScheduler } from "./alerts.ts";
-import { handleReset, isResetPath } from "./reset.ts";
+import { handleReset, isResetPath, resetLoginPath } from "./reset.ts";
 import { handleAccount, isAccountPath } from "./accounts.ts";
 import { loadAccounts } from "./accounts-store.ts";
 import { checkStorage } from "./storage.ts";
@@ -342,6 +342,7 @@ function sendLogin(res: ServerResponse, status: number, next: string, error?: st
   send(res, status, html, {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
+    "Referrer-Policy": "same-origin",
   });
 }
 
@@ -453,7 +454,9 @@ const server = createServer(async (req, res) => {
         sendJson(res, 401, { error: "Potrebna je prijava" });
         return;
       }
-      const next = safeNextPath(url.pathname + url.search);
+      const next = resetRoute && url.pathname === "/ponastavitev" && req.method === "POST"
+        ? await resetLoginPath(req)
+        : safeNextPath(url.pathname + url.search);
       sendLogin(res, 401, next);
       return;
     }
@@ -554,3 +557,29 @@ checkStorage()
     console.error("[shramba] zagon ni mogoč:", error);
     process.exit(1);
   });
+
+// Ob novi objavi dokončaj začete zahteve in hitro sprosti trajni disk.
+let shuttingDown = false;
+function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("[strežnik] " + signal + ": ustavljanje");
+  const force = setTimeout(() => {
+    server.closeAllConnections();
+    process.exit(0);
+  }, 5_000);
+  force.unref();
+  server.close(() => {
+    clearTimeout(force);
+    process.exit(0);
+  });
+  server.closeIdleConnections();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+// Accepting requests is disabled during shutdown; close connections as they become idle.
+server.on("request", (req, res) => {
+  if (!shuttingDown) return;
+  res.setHeader("Connection", "close");
+});

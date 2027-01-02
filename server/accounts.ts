@@ -253,6 +253,12 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL) {
         dropSessions(store, user.id);
       });
       await deleteAccountAlerts(user.id);
+      try {
+        const { deleteAccountResetTokens } = await import("./reset.ts");
+        await deleteAccountResetTokens(user.id);
+      } catch {
+        console.error("[profili] povezav izbrisanega profila ni bilo mogoče odstraniti");
+      }
       return json(res, 200, await state(req, null), accountCookie(req, null));
     }
 

@@ -21,7 +21,11 @@ export type SendResult = { ok: true } | { ok: false; status: number; reason: str
 export async function sendEmail(to: string, subject: string, html: string, text: string, unsubscribeUrl?: string): Promise<SendResult> {
   if (!emailConfigured()) return { ok: false, status: 0, reason: "ni nastavljeno" };
   const result = await deliverEmail(to, subject, html, text, unsubscribeUrl);
-  trackEmail(emailKind(subject), result.ok);
+  try {
+    trackEmail(emailKind(subject), result.ok);
+  } catch {
+    console.error("[statistika] pošiljanja e-pošte ni bilo mogoče zabeležiti");
+  }
   return result;
 }
 
