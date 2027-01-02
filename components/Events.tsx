@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { resortById, resorts } from "@/lib/catalog";
 import { normalizeSearch } from "@/lib/format";
@@ -251,62 +251,439 @@ function PlaceSheet({ prefs, onChange, onClose }: { prefs: Prefs; onChange: (p: 
   );
 }
 
+/* ── filtri, shranjeni v brskalniku ── */
+const FILTERS_KEY = "smucisca:dogodki:filtri";
+type Filters = { types: EventType[]; country: string | null; resort: string | null; near: boolean };
+const EMPTY_FILTERS: Filters = { types: [], country: null, resort: null, near: false };
+
+function readFilters(): Filters {
+  try {
+    const raw = localStorage.getItem(FILTERS_KEY);
+    if (!raw) return EMPTY_FILTERS;
+    const f = JSON.parse(raw) as Partial<Filters>;
+    return {
+      types: Array.isArray(f.types) ? f.types.filter((t) => TYPE_ORDER.includes(t)) : [],
+      country: typeof f.country === "string" && COUNTRIES.some((c) => c.id === f.country) ? f.country : null,
+      resort: typeof f.resort === "string" && resortById[f.resort] ? f.resort : null,
+      near: f.near === true,
+    };
+  } catch {
+    return EMPTY_FILTERS;
+  }
+}
+function saveFilters(f: Filters) {
+  try { localStorage.setItem(FILTERS_KEY, JSON.stringify(f)); } catch { /* ni shrambe */ }
+}
+
+function eventCount(n: number): string {
+  const m = n % 100;
+  return n + (m === 1 ? " dogodek" : m === 2 ? " dogodka" : m === 3 || m === 4 ? " dogodki" : " dogodkov");
+}
+
+/* ── berljivi podatki ── */
+const LOCATIVE: Record<string, string> = {
+  "paralelni veleslalom": "paralelnem veleslalomu",
+  "paralelni slalom": "paralelnem slalomu",
+  superveleslalom: "superveleslalomu",
+  veleslalom: "veleslalomu",
+  slalom: "slalomu",
+  smuk: "smuku",
+  kombinacija: "kombinaciji",
+  "big air": "big airu",
+  slopestyle: "slopestyleu",
+  halfpipe: "halfpipeu",
+};
+
+function eventTitle(e: SkiEvent): string {
+  if (e.source !== "FIS") return e.title;
+  const [main, ...rest] = e.title.split(" – ");
+  const i = main.indexOf(" v ");
+  let fixed = main;
+  if (i >= 0) {
+    fixed = main.slice(0, i + 3) + main.slice(i + 3).split(/(, | in )/).map((p) => LOCATIVE[p] ?? p).join("");
+  }
+  return [fixed, ...rest].join(" – ");
+}
+
+const FIS_SPORTS: Record<string, string> = {
+  AL: "alpsko smučanje", JP: "smučarski skoki", SB: "deskanje na snegu",
+  FS: "freestyle smučanje", CC: "smučarski tek", NK: "nordijska kombinacija",
+};
+const FIS_DISCS: Record<string, string> = {
+  DH: "smuk", SG: "superveleslalom", GS: "veleslalom", SL: "slalom", AC: "kombinacija",
+  PGS: "paralelni veleslalom", PSL: "paralelni slalom", PRT: "ekipna tekma", BA: "big air",
+  SS: "slopestyle", HP: "halfpipe", SX: "smučarski kros", SBX: "deskarski kros",
+  IND: "posamična tekma", MO: "grbine", DM: "paralelne grbine", AE: "akrobatski skoki",
+};
+
+function eventDescription(e: SkiEvent): string {
+  if (e.source !== "FIS" || !e.description.startsWith("Uradni koledar FIS:")) return e.description;
+  const parts = e.description.slice("Uradni koledar FIS:".length).trim().split(" · ");
+  const place = parts[0] || resortById[e.resortId]?.name || "";
+  const sector = e.id.split("-")[1] ?? "";
+  const discs = new Set<string>();
+  for (const p of parts.slice(1)) {
+    for (const token of p.split(/\s+/)) {
+      const code = token.replace(/^\d+x/, "");
+      if (FIS_DISCS[code] && (/^\d+x/.test(token))) discs.add(FIS_DISCS[code]);
+    }
+  }
+  const sport = FIS_SPORTS[sector];
+  const text = [sport, discs.size ? [...discs].join(", ") : ""].filter(Boolean).join(" · ");
+  const s = "Kraj: " + place + (text ? " · " + text : "");
+  return s;
+}
+
+function fullDate(date: string): string {
+  return DAY_NAMES[weekday(date)].charAt(0).toUpperCase() + DAY_NAMES[weekday(date)].slice(1) + ", " + dayNum(date) + ". " + MONTHS_GEN[monthIdx(date)] + " " + date.slice(0, 4);
+}
+function timeLabel(t: string) { return t.replace(":", "."); }
+function daysBetween(a: string, b: string) {
+  return Math.round((new Date(b + "T12:00:00Z").getTime() - new Date(a + "T12:00:00Z").getTime()) / 86400000);
+}
+function cardTime(e: SkiEvent, today: string): string {
+  const items: string[] = [];
+  if (e.start <= today && e.end > today) items.push("poteka do " + dayNum(e.end) + ". " + MONTHS_GEN[monthIdx(e.end)]);
+  else if (e.start !== e.end) items.push("do " + dayNum(e.end) + ". " + MONTHS_GEN[monthIdx(e.end)]);
+  if (e.time) items.push(timeLabel(e.time));
+  if (e.recurrence) items.push(e.recurrence);
+  return items.join(" · ");
+}
+
+/* ── koledar in deljenje ── */
+function icsEscape(s: string): string {
+  return s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+}
+function foldIcs(line: string): string {
+  const enc = new TextEncoder();
+  let out = "";
+  let cur = "";
+  let size = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (size + n > 74) { out += cur + "\r\n "; cur = ""; size = 1; }
+    cur += ch;
+    size += n;
+  }
+  return out + cur;
+}
+function eventLink(e: SkiEvent): string {
+  return window.location.origin + "/?tab=dogodki&dogodek=" + encodeURIComponent(e.id);
+}
+function ljubljanaUtc(date: string, time: string): string {
+  const guess = new Date(date + "T" + time + ":00Z");
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Ljubljana", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(guess);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  const shown = new Date(get("year") + "-" + get("month") + "-" + get("day") + "T" + get("hour") + ":" + get("minute") + ":00Z");
+  return new Date(guess.getTime() - (shown.getTime() - guess.getTime())).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+function downloadCalendar(e: SkiEvent) {
+  const compact = (d: string) => d.replace(/-/g, "");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const resort = resortById[e.resortId];
+  const lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//skikamera.si//Dogodki//SL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    "UID:" + e.id.replace(/[^a-zA-Z0-9_.-]/g, "-") + "@skikamera.si",
+    "DTSTAMP:" + stamp,
+  ];
+  if (e.time) {
+    // Lokalni čas v srednjeevropskem času; trajanje ni navedeno v viru.
+    lines.push("DTSTART:" + ljubljanaUtc(e.start, e.time));
+  } else {
+    lines.push("DTSTART;VALUE=DATE:" + compact(e.start));
+    lines.push("DTEND;VALUE=DATE:" + compact(addDays(e.end, 1)));
+  }
+  if (e.time && e.end !== e.start) {
+    // Večdnevni dogodek z uro zapišemo kot celodnevnega, da zajame vse dni.
+    lines.pop();
+    lines.push("DTSTART;VALUE=DATE:" + compact(e.start));
+    lines.push("DTEND;VALUE=DATE:" + compact(addDays(e.end, 1)));
+  }
+  lines.push(
+    "SUMMARY:" + icsEscape(eventTitle(e)),
+    "DESCRIPTION:" + icsEscape([eventDescription(e), e.time ? "Začetek ob " + timeLabel(e.time) : "", e.url].filter(Boolean).join("\n")),
+    "LOCATION:" + icsEscape(resort?.name ?? e.resortId),
+    "URL:" + e.url,
+    "END:VEVENT", "END:VCALENDAR",
+  );
+  const blob = new Blob([lines.map(foldIcs).join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "dogodek-" + e.resortId + "-" + e.start + ".ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/* ── spodnje okno / pojavno okno ── */
+function Sheet({ onClose, title, children, footer, popoverAt, branded }: {
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  popoverAt?: DOMRect | null;
+  branded?: boolean;
+}) {
+  const titleId = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 860px)").matches);
+  const [drag, setDrag] = useState(0);
+  const startY = useRef<number | null>(null);
+  const [anchor, setAnchor] = useState(popoverAt ?? null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 860px)");
+    const change = () => setDesktop(mq.matches);
+    mq.addEventListener("change", change);
+    return () => mq.removeEventListener("change", change);
+  }, []);
+  useEffect(() => setAnchor(popoverAt ?? null), [popoverAt]);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    ref.current?.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); closeRef.current(); return; }
+      if (e.key !== "Tab" || !ref.current) return;
+      const nodes = [...ref.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter((n) => n.getClientRects().length > 0);
+      if (!nodes.length) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      document.body.style.overflow = prevOverflow;
+      if (previous && document.contains(previous)) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const isPopover = desktop && popoverAt !== undefined && popoverAt !== null;
+  const style: CSSProperties = {};
+  if (isPopover && anchor) {
+    const top = Math.max(12, Math.min(anchor.bottom + 8, window.innerHeight - 240));
+    style.top = top;
+    style.right = Math.max(12, window.innerWidth - anchor.right);
+    style.maxHeight = Math.max(220, window.innerHeight - top - 16);
+  }
+  if (drag > 0) style.transform = "translateY(" + drag + "px)";
+
+  return createPortal(
+    <div className={"dg-sheet-layer" + (isPopover ? " dg-popover-layer" : "")} onClick={(ev) => { if (ev.target === ev.currentTarget) onClose(); }}>
+      <div ref={ref} tabIndex={-1} className={"dg-sheet" + (isPopover ? " dg-popover" : "")} style={style}
+        role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="dg-sheet-top"
+          onTouchStart={(ev) => { if (!desktop) startY.current = ev.touches[0].clientY; }}
+          onTouchMove={(ev) => { if (startY.current !== null) setDrag(Math.max(0, ev.touches[0].clientY - startY.current)); }}
+          onTouchEnd={() => { if (drag > 90) onClose(); startY.current = null; setDrag(0); }}>
+          <div className="dg-sheet-grip" aria-hidden="true" />
+          <div className="dg-sheet-head">
+            <h2 id={titleId} className={branded ? "dg-detail-title" : ""}>{title}</h2>
+            <button type="button" className="dg-close" onClick={onClose} aria-label="Zapri">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <div className="dg-sheet-content">{children}</div>
+        {footer ? <div className="dg-sheet-footer">{footer}</div> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function DateBadge({ e, today }: { e: SkiEvent; today: string }) {
   const d = e.start > today ? e.start : today;
-  const multi = e.start !== e.end;
   return (
     <div className={"dg-date dg-type-" + e.type} aria-hidden="true">
       <span className="dg-date-mon">{MONTHS_SHORT[monthIdx(d)]}</span>
       <strong>{dayNum(d)}</strong>
-      <span className="dg-date-day">{multi ? "do " + dayNum(e.end) + "." : DAY_NAMES[weekday(d)].slice(0, 3)}</span>
+      <span className="dg-date-day">{DAY_NAMES[weekday(d)].slice(0, 3)}</span>
     </div>
   );
 }
 
-export function EventCard({ e, today, onOpenResort, distance }: { e: SkiEvent; today: string; onOpenResort: (id: string) => void; distance?: number | null }) {
+export function EventCard({ e, today, onOpen, onOpenResort, distance }: {
+  e: SkiEvent;
+  today: string;
+  onOpen?: (e: SkiEvent) => void;
+  onOpenResort?: (id: string) => void;
+  distance?: number | null;
+}) {
   const resort = resortById[e.resortId];
+  const time = cardTime(e, today);
+  const desc = eventDescription(e);
+  const content = (
+    <>
+      <DateBadge e={e} today={today} />
+      <span className="dg-body">
+        <span className="dg-card-top">
+          <span className={"dg-tag dg-type-" + e.type}><TypeIcon type={e.type} />{TYPE_ONE[e.type]}</span>
+          {time ? <span className="dg-time">{time}</span> : null}
+        </span>
+        <span className="dg-title">{eventTitle(e)}</span>
+        <span className="dg-meta">
+          <span aria-hidden="true">{flag(e.resortId)}</span>
+          <span className="dg-resort">{resort?.name ?? e.resortId}</span>
+          {distance !== null && distance !== undefined ? <span className="dg-distance">{Math.round(distance)} km</span> : null}
+        </span>
+        {desc ? <span className="dg-desc">{desc}</span> : null}
+      </span>
+      <svg className="dg-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+    </>
+  );
   return (
     <article className="dg-card">
-      <DateBadge e={e} today={today} />
-      <div className="dg-body">
-        <div className="dg-tags">
-          <span className={"dg-tag dg-type-" + e.type}><TypeIcon type={e.type} />{TYPE_ONE[e.type]}</span>
-          {e.recurrence ? <span className="dg-tag dg-tag-soft">{e.recurrence}</span> : null}
-          {e.start <= today && e.end > today ? <span className="dg-tag dg-tag-soft">poteka do {dayNum(e.end)}. {MONTHS_GEN[monthIdx(e.end)]}</span> : null}
-        </div>
-        <h3 className="dg-title">{e.title}</h3>
-        <p className="dg-meta">
-          <button className="dg-resort" onClick={() => onOpenResort(e.resortId)}><span aria-hidden="true">{flag(e.resortId)}</span> {resort?.name ?? e.resortId}</button>
-          <span>· {dateRangeLabel(e)}</span>
-          {distance !== null && distance !== undefined ? <span className="dg-distance">· {Math.round(distance)} km</span> : null}
-        </p>
-        {e.description ? <p className="dg-desc">{e.description}</p> : null}
-        <a className="dg-link" href={e.url} target="_blank" rel="noopener noreferrer">Uradna stran <IconExternal /><span className="dg-source"> · vir: {e.source}</span></a>
-      </div>
+      <button type="button" className="dg-card-button" aria-haspopup="dialog"
+        aria-label={eventTitle(e) + ", " + (resort?.name ?? e.resortId) + ", " + dateRangeLabel(e)}
+        onClick={() => (onOpen ? onOpen(e) : onOpenResort?.(e.resortId))}>
+        {content}
+      </button>
     </article>
+  );
+}
+
+function EventDetail({ e, onClose, onOpenResort, distance, onResortPage }: {
+  e: SkiEvent; onClose: () => void; onOpenResort: (id: string) => void; distance?: number | null; onResortPage?: boolean;
+}) {
+  const [message, setMessage] = useState("");
+  const resort = resortById[e.resortId];
+  const desc = eventDescription(e);
+
+  async function share() {
+    const url = eventLink(e);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: eventTitle(e), text: eventTitle(e) + " · " + (resort?.name ?? "") + " · " + dateRangeLabel(e), url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setMessage("Povezava je kopirana.");
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setMessage("Povezava je kopirana.");
+      } catch {
+        setMessage("Povezavo lahko kopirate: " + url);
+      }
+    }
+  }
+
+  const duration = daysBetween(e.start, e.end) + 1;
+  return (
+    <Sheet onClose={onClose} title={eventTitle(e)} branded>
+      <div className="dg-tags">
+        <span className={"dg-tag dg-type-" + e.type}><TypeIcon type={e.type} />{TYPE_ONE[e.type]}</span>
+        {e.recurrence ? <span className="dg-tag dg-tag-soft">{e.recurrence}</span> : null}
+      </div>
+      {e.image ? <img className="dg-detail-image" src={e.image} alt="" loading="lazy" onError={(ev) => { ev.currentTarget.style.display = "none"; }} /> : null}
+      <dl className="dg-facts">
+        <div>
+          <dt>Datum</dt>
+          <dd>
+            {fullDate(e.start)}
+            {e.end !== e.start ? <><br /><span className="dg-fact-sub">do {dayNum(e.end)}. {MONTHS_GEN[monthIdx(e.end)]} {e.end.slice(0, 4)} · {duration} dni</span></> : null}
+          </dd>
+        </div>
+        <div>
+          <dt>Ura</dt>
+          <dd>{e.time ? "Začetek ob " + timeLabel(e.time) : "Točna ura je objavljena na uradni strani."}</dd>
+        </div>
+        <div>
+          <dt>Smučišče</dt>
+          <dd>
+            {onResortPage ? (
+              <span><span aria-hidden="true">{flag(e.resortId)}</span> {resort?.name ?? e.resortId}</span>
+            ) : (
+              <a className="dg-resort-link" href={"/smucisce/" + e.resortId} onClick={(ev) => {
+                if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+                ev.preventDefault();
+                onClose();
+                onOpenResort(e.resortId);
+              }}>
+                <span><span aria-hidden="true">{flag(e.resortId)}</span> {resort?.name ?? e.resortId}</span>
+                <span className="dg-resort-link-sub">{distance !== null && distance !== undefined ? Math.round(distance) + " km" : ""} <span aria-hidden="true">›</span></span>
+              </a>
+            )}
+          </dd>
+        </div>
+      </dl>
+      {desc ? <p className="dg-detail-desc">{desc}{e.source === "FIS" ? <>. Podrobnosti in morebitne spremembe so v uradnem koledarju Mednarodne smučarske zveze (FIS).</> : null}</p> : null}
+      <a className="dg-done dg-official" href={e.url} target="_blank" rel="noopener noreferrer">Odpri uradno stran <IconExternal /></a>
+      <div className="dg-detail-actions">
+        <button type="button" className="dg-secondary" onClick={() => downloadCalendar(e)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4M12 13v5M9.5 15.5h5" /></svg>
+          Dodaj v koledar
+        </button>
+        <button type="button" className="dg-secondary" onClick={() => void share()}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4" /><path d="M6 11H5v10h14V11h-1" /></svg>
+          Deli
+        </button>
+      </div>
+      {message ? <p className="dg-note dg-share-message" role="status">{message}</p> : null}
+      <p className="dg-note dg-detail-source">Vir: {e.source}. Pred obiskom preverite morebitne spremembe na uradni strani.</p>
+    </Sheet>
   );
 }
 
 export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => void }) {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState(false);
-  const [types, setTypes] = useState<EventType[]>([]);
-  const [country, setCountry] = useState<string | null>(null);
-  const [resort, setResort] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [filters, setFilters] = useState<Filters>(() => readFilters());
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs());
-  const [sheet, setSheet] = useState(false);
-  const [near, setNear] = useState(false);
+  const [sheet, setSheet] = useState<"filters" | "place" | null>(null);
+  const [selected, setSelected] = useState<SkiEvent | null>(null);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const { types, country, resort, near } = filters;
 
   useEffect(() => {
     let cancelled = false;
-    loadEvents().then((d) => { if (!cancelled) setData(d); }).catch(() => { if (!cancelled) setError(true); });
+    setError(false);
+    loadEvents().then((d) => {
+      if (cancelled) return;
+      setData(d);
+      const wanted = new URLSearchParams(window.location.search).get("dogodek");
+      if (wanted) {
+        const found = d.events.find((e) => e.id === wanted);
+        if (found) setSelected(found);
+        const u = new URL(window.location.href);
+        u.searchParams.delete("dogodek");
+        window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+      }
+    }).catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
+
+  useEffect(() => { saveFilters(filters); }, [filters]);
+
+  useEffect(() => {
+    if (sheet !== "filters") return;
+    const update = () => { if (filterButton.current) setAnchor(filterButton.current.getBoundingClientRect()); };
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [sheet]);
+
+  const change = (p: Partial<Filters>) => setFilters((f) => ({ ...f, ...p }));
+  const clearAll = () => setFilters(EMPTY_FILTERS);
 
   function updatePrefs(p: Prefs) {
     setPrefs(p);
     writePrefs(p);
-    setNear(Boolean(p.place));
+    change({ near: Boolean(p.place) });
   }
 
   const today = data?.today ?? new Date().toISOString().slice(0, 10);
@@ -332,99 +709,154 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
 
   const resortOptions = useMemo(() => {
     const ids = new Set((data?.events ?? []).map((e) => e.resortId));
+    if (resort) ids.add(resort);
     return resorts.filter((r) => ids.has(r.id) && (!country || countryOf(r.id) === country)).sort((a, b) => a.name.localeCompare(b.name, "sl"));
-  }, [data, country]);
+  }, [data, country, resort]);
 
   const groups = useMemo(() => {
-    const out: { key: string; label: string; sub?: string; items: { e: SkiEvent; distance: number | null }[] }[] = [];
-    const order: Group[] = ["danes", "vikend", "teden", "kasneje"];
-    for (const g of order) {
-      const items = filtered.filter(({ e }) => groupOf(e, today) === g);
-      if (!items.length) continue;
-      if (g === "kasneje") {
-        // Kasneje razdelimo po dnevih začetka, da je seznam pregleden.
-        const byDay = new Map<string, typeof items>();
-        for (const it of items) {
-          const arr = byDay.get(it.e.start) ?? [];
-          arr.push(it);
-          byDay.set(it.e.start, arr);
-        }
-        let first = true;
-        for (const [day, arr] of [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-          out.push({ key: "kasneje-" + day, label: dayLabel(day, today), sub: first ? "Kasneje" : undefined, items: arr });
-          first = false;
-        }
-      } else {
-        out.push({ key: g, label: GROUP_LABELS[g], items });
-      }
-    }
-    return out;
+    // Kronološko: med tednom so najprej delavniki, nato konec tedna.
+    const order: Group[] = ["danes", "teden", "vikend", "kasneje"];
+    return order.map((g) => ({
+      key: g,
+      label: GROUP_LABELS[g],
+      items: filtered.filter(({ e }) => groupOf(e, today) === g),
+    })).filter((g) => g.items.length > 0);
   }, [filtered, today]);
 
-  const count30 = useMemo(() => {
-    const limit = addDays(today, 30);
-    return filtered.filter(({ e }) => e.start <= limit).length;
-  }, [filtered, today]);
+  const secondaryCount = (country ? 1 : 0) + (resort ? 1 : 0) + (near && prefs.place ? 1 : 0);
+  const activeCount = secondaryCount + types.length;
 
   function toggleType(t: EventType) {
-    setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
+    setFilters((f) => ({ ...f, types: f.types.includes(t) ? f.types.filter((x) => x !== t) : [...f.types, t] }));
   }
+
+  const summary = [
+    country ? COUNTRIES.find((c) => c.id === country)?.label : "",
+    resort ? resortById[resort]?.name : "",
+    near && prefs.place ? prefs.place.name + (prefs.radius !== null ? " · " + prefs.radius + " km" : "") : "",
+  ].filter(Boolean).join(" · ");
+
+  const detailsDistance = selected && prefs.place && resortById[selected.resortId]
+    ? haversineKm(prefs.place.lat, prefs.place.lng, resortById[selected.resortId].lat, resortById[selected.resortId].lng)
+    : null;
 
   return (
     <div className="dg">
       <div className="dg-filters">
         <div className="dg-chips" role="group" aria-label="Vrsta dogodka">
-          <button className={"pill" + (types.length === 0 ? " active" : "")} aria-pressed={types.length === 0} onClick={() => setTypes([])}>Vse vrste</button>
+          <button type="button" className={"dg-chip" + (types.length === 0 ? " active" : "")} aria-pressed={types.length === 0} onClick={() => change({ types: [] })}><span>Vse</span></button>
           {TYPE_ORDER.map((t) => (
-            <button key={t} className={"pill" + (types.includes(t) ? " active" : "")} aria-pressed={types.includes(t)} onClick={() => toggleType(t)}>{TYPE_LABELS[t]}</button>
+            <button key={t} type="button" className={"dg-chip" + (types.includes(t) ? " active" : "")} aria-pressed={types.includes(t)} onClick={() => toggleType(t)}><span>{TYPE_LABELS[t]}</span></button>
           ))}
         </div>
-        <div className="dg-chips" role="group" aria-label="Država">
-          <button className={"pill" + (!country ? " active" : "")} aria-pressed={!country} onClick={() => { setCountry(null); setResort(null); }}>Vse države</button>
-          {COUNTRIES.map((c) => (
-            <button key={c.id} className={"pill" + (country === c.id ? " active" : "")} aria-pressed={country === c.id} onClick={() => { setCountry(c.id); setResort(null); }}>{c.label}</button>
+        <button ref={filterButton} type="button" className={"dg-filter-button" + (secondaryCount ? " on" : "")}
+          aria-haspopup="dialog" aria-expanded={sheet === "filters"}
+          aria-label={secondaryCount ? "Filtri, aktivni: " + secondaryCount : "Filtri po državi, smučišču in oddaljenosti"}
+          onClick={() => {
+            if (filterButton.current) setAnchor(filterButton.current.getBoundingClientRect());
+            setSheet("filters");
+          }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
+          <span>Filtri</span>
+          {secondaryCount ? <span className="dg-filter-count">{secondaryCount}</span> : null}
+        </button>
+      </div>
+
+      <div className="dg-summary">
+        <span>{data ? eventCount(filtered.length) + " · osveženo " + new Date(data.updatedAt).toLocaleString("sl-SI", { timeZone: "Europe/Ljubljana", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : error ? "" : "Nalagam dogodke …"}</span>
+        {activeCount ? <button type="button" className="dg-summary-clear" onClick={clearAll}>Počisti filtre</button> : null}
+      </div>
+      {summary ? (
+        <button type="button" className="dg-active-summary" onClick={() => {
+          if (filterButton.current) setAnchor(filterButton.current.getBoundingClientRect());
+          setSheet("filters");
+        }}><IconPin /><span>{summary}</span></button>
+      ) : null}
+
+      {error ? <div className="empty dg-empty"><h2>Dogodkov trenutno ni mogoče naložiti</h2><p>Preverite povezavo in poskusite znova.</p><button type="button" className="dg-done" onClick={() => setAttempt((a) => a + 1)}>Poskusi znova</button></div> : null}
+      {!data && !error ? <div className="dg-list" aria-hidden="true">{[0, 1, 2, 3].map((i) => <div key={i} className="dg-skeleton" />)}</div> : null}
+      {data && filtered.length === 0 ? (
+        <div className="empty dg-empty">
+          <TypeIcon type="drugo" />
+          <h2>{activeCount ? "Ni dogodkov za izbrane filtre" : "Trenutno ni prihajajočih dogodkov"}</h2>
+          <p>{activeCount ? "Izberite drugo vrsto dogodka, drugo smučišče ali večjo oddaljenost." : "Seznam se samodejno osveži večkrat na dan."}</p>
+          {activeCount ? <button type="button" className="dg-done" onClick={clearAll}>Počisti filtre</button> : null}
+        </div>
+      ) : null}
+
+      {groups.length ? (
+        <div className="dg-groups">
+          {groups.map((g) => (
+            <section key={g.key} className="dg-group" aria-label={g.label}>
+              <div className="dg-group-head">
+                <h2 className="dg-group-title">{g.label}</h2>
+                <span className="dg-group-count">{g.items.length}</span>
+                <span className="dg-group-rule" aria-hidden="true" />
+              </div>
+              <div className="dg-list">
+                {g.items.map(({ e, distance }) => <EventCard key={e.id} e={e} today={today} onOpen={setSelected} distance={distance} />)}
+              </div>
+            </section>
           ))}
         </div>
-        <div className="dg-row">
+      ) : null}
+
+      <p className="dg-note dg-sources">Viri: koledar FIS, uradne strani smučišč in turističnih organizacij. Ure in izvedbo preverite na uradni strani dogodka.</p>
+
+      {sheet === "filters" ? (
+        <Sheet onClose={() => setSheet(null)} title="Filtri" popoverAt={anchor ?? filterButton.current?.getBoundingClientRect() ?? null}
+          footer={<>
+            <button type="button" className="dg-clear" onClick={clearAll} disabled={!activeCount}>Počisti filtre</button>
+            <button type="button" className="dg-done" onClick={() => setSheet(null)}>Prikaži {data ? eventCount(filtered.length) : "dogodke"}</button>
+          </>}>
+          <fieldset className="dg-fieldset">
+            <legend>Država</legend>
+            <div className="dg-country-options">
+              <button type="button" className={"dg-option" + (!country ? " on" : "")} aria-pressed={!country} onClick={() => change({ country: null })}>Vse države</button>
+              {COUNTRIES.map((c) => (
+                <button key={c.id} type="button" className={"dg-option" + (country === c.id ? " on" : "")} aria-pressed={country === c.id}
+                  onClick={() => change({ country: c.id, resort: resort && countryOf(resort) !== c.id ? null : resort })}>{c.label}</button>
+              ))}
+            </div>
+          </fieldset>
           <label className="dg-select">
             <span>Smučišče</span>
-            <select value={resort ?? ""} onChange={(e) => setResort(e.target.value || null)}>
+            <select value={resort ?? ""} onChange={(e) => change({ resort: e.target.value || null })}>
               <option value="">Vsa smučišča</option>
               {resortOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </label>
-          <button className={"dg-near" + (near && prefs.place ? " on" : "")} aria-pressed={near && Boolean(prefs.place)}
-            onClick={() => { if (!prefs.place) { setSheet(true); return; } setNear((v) => !v); }}>
-            <IconPin />
-            <span>{prefs.place ? "V bližini · " + prefs.place.name + (prefs.radius !== null ? " · " + prefs.radius + " km" : "") : "V bližini"}</span>
-          </button>
-          {prefs.place ? <button className="dg-near-edit" onClick={() => setSheet(true)}>Spremeni</button> : null}
-        </div>
-      </div>
+          <fieldset className="dg-fieldset">
+            <legend>V bližini</legend>
+            <div className="dg-near-toggle">
+              <div>
+                <strong>{prefs.place ? prefs.place.name : "Ni izbrane lokacije"}</strong>
+                <p className="dg-note">{prefs.place ? "Lokacija je skupna z lestvico Top 10." : "Izberite kraj ali uporabite svojo lokacijo."}</p>
+              </div>
+              <button type="button" role="switch" aria-checked={near && Boolean(prefs.place)} aria-label="Prikaži samo dogodke v bližini"
+                className={"dg-switch" + (near && prefs.place ? " on" : "")}
+                onClick={() => { if (!prefs.place) { setSheet("place"); return; } change({ near: !near }); }}>
+                <span />
+              </button>
+            </div>
+            <button type="button" className="dg-near" onClick={() => setSheet("place")}>
+              <IconPin /><span>{prefs.place ? "Spremeni lokacijo in oddaljenost" : "Izberi lokacijo"}</span>
+              {prefs.place ? <strong className="dg-near-radius">{radiusLabel(prefs.radius)}</strong> : null}
+            </button>
+            {prefs.place ? (
+              <div className="dg-radius-steps" role="group" aria-label="Oddaljenost">
+                {RADII.map((r) => (
+                  <button key={String(r)} type="button" className={prefs.radius === r ? "on" : ""} aria-pressed={prefs.radius === r}
+                    aria-label={radiusLabel(r)} onClick={() => updatePrefs({ ...prefs, radius: r })}>{r === null ? "∞" : r}</button>
+                ))}
+              </div>
+            ) : null}
+          </fieldset>
+        </Sheet>
+      ) : null}
 
-      <div className="dg-meta">
-        <span>{data ? filtered.length + (filtered.length === 1 ? " dogodek" : filtered.length === 2 ? " dogodka" : filtered.length < 5 ? " dogodki" : " dogodkov") + " · " + count30 + " v naslednjih 30 dneh" : error ? "" : "Nalagam dogodke …"}</span>
-        {data ? <span>Osveženo {new Date(data.updatedAt).toLocaleString("sl-SI", { timeZone: "Europe/Ljubljana", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span> : null}
-      </div>
-
-      {error ? <div className="empty"><h2>Dogodkov trenutno ni mogoče naložiti</h2><p>Poskusite znova čez nekaj minut.</p></div> : null}
-      {data && filtered.length === 0 ? <div className="empty"><h2>Ni dogodkov za izbrane filtre</h2><p>Poskusite drugo vrsto, državo ali večji radij.</p></div> : null}
-
-      {groups.map((g) => (
-        <section key={g.key} className="dg-group" aria-label={g.label}>
-          <div className="dg-group-head">
-            {g.sub ? <p className="section-kicker">{g.sub}</p> : null}
-            <h2 className="dg-group-title">{g.label}</h2>
-          </div>
-          <div className="dg-list">
-            {g.items.map(({ e, distance }) => <EventCard key={e.id} e={e} today={today} onOpenResort={onOpenResort} distance={near ? distance : null} />)}
-          </div>
-        </section>
-      ))}
-
-      <p className="dg-note dg-sources">Viri: koledar FIS, uradne strani smučišč in turističnih organizacij. Ure in izvedbo preverite na uradni strani dogodka.</p>
-
-      {sheet ? <PlaceSheet prefs={prefs} onChange={updatePrefs} onClose={() => setSheet(false)} /> : null}
+      {sheet === "place" ? <PlaceSheet prefs={prefs} onChange={updatePrefs} onClose={() => setSheet("filters")} /> : null}
+      {selected ? <EventDetail e={selected} onClose={() => setSelected(null)} onOpenResort={onOpenResort} distance={detailsDistance} /> : null}
     </div>
   );
 }
@@ -432,6 +864,8 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
 /** Prihajajoči dogodki na strani smučišča. */
 export function ResortEvents({ resortId, onShowAll }: { resortId: string; onShowAll: () => void }) {
   const [data, setData] = useState<Payload | null>(null);
+  const [selected, setSelected] = useState<SkiEvent | null>(null);
+  const [prefs] = useState<Prefs>(() => readPrefs());
   useEffect(() => {
     let cancelled = false;
     loadEvents().then((d) => { if (!cancelled) setData(d); }).catch(() => undefined);
@@ -440,28 +874,32 @@ export function ResortEvents({ resortId, onShowAll }: { resortId: string; onShow
   if (!data) return null;
   const today = data.today;
   const mine = data.events.filter((e) => e.resortId === resortId);
-  // Ponavljajoče se dogodke (npr. nočna smuka vsak dan) pokažemo samo enkrat.
   const seen = new Set<string>();
   const list = mine.filter((e) => {
     const key = e.recurrence ? e.title : e.id;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 4);
+  }).slice(0, 3);
   if (list.length === 0) return null;
-  const name = resortById[resortId]?.name ?? "";
+  const resort = resortById[resortId];
+  const name = resort?.name ?? "";
+  const distance = prefs.place && resort ? haversineKm(prefs.place.lat, prefs.place.lng, resort.lat, resort.lng) : null;
   return (
     <section className="resort-section dg-resort-section" aria-label={"Prihajajoči dogodki na smučišču " + name}>
-      <div className="section-head">
+      <div className="section-head dg-resort-head">
         <div>
-          <p className="section-kicker">Dogodki</p>
-          <h2 className="section-title">Prihajajoči dogodki · {name}</h2>
+          <h2 className="section-title">Prihajajoči dogodki</h2>
         </div>
-        <button className="dg-all" onClick={onShowAll}>Vsi dogodki ›</button>
+        <button type="button" className="dg-all" onClick={() => {
+          saveFilters({ ...EMPTY_FILTERS, resort: resortId });
+          onShowAll();
+        }}>Vsi dogodki ›</button>
       </div>
       <div className="dg-list">
-        {list.map((e) => <EventCard key={e.id} e={e} today={today} onOpenResort={() => undefined} />)}
+        {list.map((e) => <EventCard key={e.id} e={e} today={today} onOpen={setSelected} distance={distance} />)}
       </div>
+      {selected ? <EventDetail e={selected} onClose={() => setSelected(null)} onOpenResort={() => undefined} distance={distance} onResortPage /> : null}
     </section>
   );
 }

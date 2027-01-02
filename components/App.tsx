@@ -431,8 +431,8 @@ export function App() {
             {tab === "top10" ? <Top10Page onOpenResort={navigateToResort} /> : tab === "novice" ? (
               <>
                 <div className="dg-seg" role="tablist" aria-label="Novice ali dogodki">
-                  <button role="tab" aria-selected={newsView === "novice"} className={newsView === "novice" ? "on" : ""} onClick={() => setNewsView("novice")}>Novice</button>
-                  <button role="tab" aria-selected={newsView === "dogodki"} className={newsView === "dogodki" ? "on" : ""} onClick={() => setNewsView("dogodki")}>Dogodki</button>
+                  <button role="tab" aria-selected={newsView === "novice"} className={newsView === "novice" ? "on" : ""} onClick={() => { setNewsView("novice"); const u = new URL(window.location.href); u.searchParams.set("tab", "novice"); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); }}>Novice</button>
+                  <button role="tab" aria-selected={newsView === "dogodki"} className={newsView === "dogodki" ? "on" : ""} onClick={() => { setNewsView("dogodki"); const u = new URL(window.location.href); u.searchParams.set("tab", "dogodki"); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); }}>Dogodki</button>
                 </div>
                 {newsView === "dogodki" ? <EventsPage onOpenResort={navigateToResort} /> : <NewsPage onOpenResort={navigateToResort} />}
               </>
