@@ -4,12 +4,15 @@ import { weatherCodeLabel } from "../lib/resorts.ts";
 import { pickDigestImage } from "./digest.ts";
 import { cameraById } from "../lib/catalog.ts";
 import { allowRequest, clientKey } from "../lib/rate-limit.ts";
+import { getPisteSnow, pisteScoreDepth, type PisteSnow } from "./piste-snow.ts";
 
 /**
  * Top 10 smučišč: ocena snežnih razmer in vremenske napovedi za danes, jutri in pojutrišnjem.
  *
  * Ocena je od 0 do 100 in je vsota šestih delov:
- *  1. Višina snega (do 30 točk): 0 cm = 0, 60 cm ali več = 30, vmes sorazmerno.
+ *  1. Sneg na progah (do 30 točk): višina, ki jo sporoči smučišče (povprečje vznožja in vrha),
+ *     0 cm = 0, 60 cm ali več = 30, vmes sorazmerno. Brez svežega poročila nevtralnih 15 točk.
+ *     Dodatek za odprte proge: do 5 točk glede na delež odprtih prog.
  *  2. Nov sneg (do 25 točk): danes vsota zadnjih 24 ur, za prihodnja dneva napoved sneženja
  *     od prejšnjega dne ob 18.00 do izbranega dne ob 9.00 (čez noč). 20 cm ali več = 25.
  *  3. Sonce (do 15 točk): delež sončnih ur glede na dolžino dneva.
@@ -23,7 +26,7 @@ import { allowRequest, clientKey } from "../lib/rate-limit.ts";
  *       taka smučišča so na lestvici za vsemi drugimi.
  *  6. Padavine čez dan, 8.00–17.00 (odšteje do 10 točk): dež −5 na mm (največ −10),
  *     sneženje čez dan −1 na cm zaradi slabše vidljivosti (največ −4).
- * Rezultat je omejen na 0–100. Upoštevamo samo lokacije, ki nimajo oznake rankable: false. Podatki so modelska ocena Open-Meteo na nadmorski višini lokacije smučišča.
+ * Rezultat je omejen na 0–100. Upoštevamo samo lokacije, ki nimajo oznake rankable: false. Vreme, nov sneg, temperatura, veter in sonce so modelska ocena Open-Meteo na nadmorski višini lokacije smučišča. Sneg na progah je podatek smučišča (Skiresort.com, za slovenska smučišča tudi Snežni telefon).
  */
 
 export type Top10Day = {
@@ -47,6 +50,7 @@ export type Top10Resort = {
   elevation: number | null;
   thumb: { cameraId: string; url: string } | null;
   days: (Top10Day | null)[];
+  piste: PisteSnow | null;
 };
 
 type Payload = { updatedAt: string; dates: string[]; resorts: Top10Resort[]; source: string };
@@ -111,8 +115,10 @@ function valueAt(h: Hourly, values: (number | null)[] | undefined, key: string):
   return num(v) ? v : null;
 }
 
-export function scoreDay(input: { snowDepthCm: number | null; newSnowCm: number | null; sunShare: number | null; temperature: number | null; gust: number | null; rainMm: number | null; daySnowCm: number | null }) {
-  const snow = 30 * clamp((input.snowDepthCm ?? 0) / 60, 0, 1);
+export function scoreDay(input: { snowDepthCm: number | null; slopesOpenPct?: number | null; newSnowCm: number | null; sunShare: number | null; temperature: number | null; gust: number | null; rainMm: number | null; daySnowCm: number | null }) {
+  // Brez poročila smučišča nevtralna polovica točk, da manjkajoč podatek smučišča ne kaznuje.
+  const snow = input.snowDepthCm === null ? 15 : 30 * clamp(input.snowDepthCm / 60, 0, 1);
+  const openBonus = input.slopesOpenPct === null || input.slopesOpenPct === undefined ? 0 : 5 * clamp(input.slopesOpenPct / 100, 0, 1);
   const fresh = 25 * clamp((input.newSnowCm ?? 0) / 20, 0, 1);
   const sun = 15 * clamp(input.sunShare ?? 0, 0, 1);
   let temp = 0;
@@ -131,12 +137,12 @@ export function scoreDay(input: { snowDepthCm: number | null; newSnowCm: number 
   const rainPenalty = Math.min(10, 5 * (input.rainMm ?? 0));
   const snowPenalty = Math.min(4, input.daySnowCm ?? 0);
   const precip = -(rainPenalty + snowPenalty);
-  const raw = clamp(snow + fresh + sun + temp + wind + precip, 0, 100);
+  const raw = clamp(snow + openBonus + fresh + sun + temp + wind + precip, 0, 100);
   const total = Math.round(g !== null && g > 70 ? Math.min(raw, 15) : raw);
-  return { score: total, parts: { snow: r1(snow), fresh: r1(fresh), sun: r1(sun), temp: r1(temp), wind: r1(wind), precip: r1(precip) } };
+  return { score: total, parts: { snow: r1(snow + openBonus), fresh: r1(fresh), sun: r1(sun), temp: r1(temp), wind: r1(wind), precip: r1(precip) } };
 }
 
-function daysFor(raw: Raw, today: string, nowKey: string): (Top10Day | null)[] {
+function daysFor(raw: Raw, today: string, nowKey: string, piste: PisteSnow | null): (Top10Day | null)[] {
   const h = raw.hourly ?? {};
   const d = raw.daily ?? {};
   const out: (Top10Day | null)[] = [];
@@ -146,14 +152,8 @@ function daysFor(raw: Raw, today: string, nowKey: string): (Top10Day | null)[] {
     if (di < 0 || !h.time) { out.push(null); continue; }
     const dayHours = (from: number, to: number) => (t: string) => t.startsWith(date) && Number(t.slice(11, 13)) >= from && Number(t.slice(11, 13)) <= to;
 
-    let snowDepthCm: number | null;
-    if (k === 0) {
-      const depth = valueAt(h, h.snow_depth, nowKey);
-      snowDepthCm = depth === null ? null : Math.round(depth * 100);
-    } else {
-      const depth = valueAt(h, h.snow_depth, date + "T08");
-      snowDepthCm = depth === null ? null : Math.round(depth * 100);
-    }
+    // Samo sneg na progah, ki ga sporoči smučišče. Modelske višine ne prikazujemo.
+    const snowDepthCm = pisteScoreDepth(piste);
 
     let newSnowCm: number | null;
     if (k === 0) {
@@ -197,7 +197,7 @@ function daysFor(raw: Raw, today: string, nowKey: string): (Top10Day | null)[] {
     const rain = sumWhere(h, h.rain, dayHours(8, 17));
     const daySnow = sumWhere(h, h.snowfall, dayHours(8, 17));
     const code = num(d.weather_code?.[di]) ? d.weather_code![di]! : null;
-    const scored = scoreDay({ snowDepthCm, newSnowCm, sunShare, temperature, gust, rainMm: rain, daySnowCm: daySnow });
+    const scored = scoreDay({ snowDepthCm, slopesOpenPct: piste && piste.fresh ? piste.slopesOpenPct : null, newSnowCm, sunShare, temperature, gust, rainMm: rain, daySnowCm: daySnow });
     out.push({
       date,
       score: scored.score,
@@ -239,7 +239,7 @@ async function build(): Promise<Payload> {
   const rankable = resorts.filter((r) => r.rankable !== false);
   const batches: (typeof resorts)[] = [];
   for (let i = 0; i < rankable.length; i += 20) batches.push(rankable.slice(i, i + 20));
-  const results = await Promise.all(batches.map((b) => fetchBatch(b)));
+  const [results, pisteAll] = await Promise.all([Promise.all(batches.map((b) => fetchBatch(b))), getPisteSnow().catch(() => ({} as Record<string, PisteSnow>))]);
   const today = ljubljanaToday();
   const out: Top10Resort[] = [];
   for (let b = 0; b < batches.length; b++) {
@@ -257,7 +257,7 @@ async function build(): Promise<Payload> {
       } else {
         thumb = null;
       }
-      out.push({ id: resort.id, elevation: num(raw.elevation) ? Math.round(raw.elevation) : null, thumb, days: daysFor(raw, today, nowKey) });
+      out.push({ id: resort.id, elevation: num(raw.elevation) ? Math.round(raw.elevation) : null, thumb, days: daysFor(raw, today, nowKey, pisteAll[resort.id] ?? null), piste: pisteAll[resort.id] ?? null });
     }
   }
   return { updatedAt: new Date().toISOString(), dates: [today, addDays(today, 1), addDays(today, 2)], resorts: out, source: "Open-Meteo" };

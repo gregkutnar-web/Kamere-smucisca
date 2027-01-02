@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { handleTop10, isTop10Path } from "./top10.ts";
+import { getPisteSnow } from "./piste-snow.ts";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -494,6 +495,14 @@ const server = createServer(async (req, res) => {
     }
     if (isTop10Path(url.pathname)) {
       await handleTop10(req, res, url);
+      return;
+    }
+    if (url.pathname === "/api/piste-snow") {
+      try {
+        sendJson(res, 200, { reports: await getPisteSnow() }, "private, max-age=600");
+      } catch {
+        sendJson(res, 502, { error: "Podatkov o snegu na progah trenutno ni mogoče naložiti." });
+      }
       return;
     }
     const weatherMatch = url.pathname.match(/^\/api\/weather\/([^/]+)$/);

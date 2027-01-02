@@ -3185,3 +3185,11 @@ html[data-theme="dark"] .closed-resort {
 html[data-theme="dark"] .closed-resort span {
   color: #e5d3b3;
 }
+
+/* Sneg na progah (poročilo smučišča) */
+.piste-snow{margin:0 0 12px;padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line, rgba(0,0,0,.06))}
+.piste-snow-main{margin:0;font-size:1.0625rem;line-height:1.35}
+.piste-snow-label{font-weight:600}
+.piste-snow-main strong{font-size:1.25rem;font-weight:750}
+.piste-snow-slopes{color:var(--muted, #5e5a55)}
+.piste-snow-source{margin:3px 0 0;font-size:.75rem;color:var(--muted, #5e5a55)}

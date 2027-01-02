@@ -800,7 +800,7 @@ async function runPowderAlerts(date: string, nowMin: number): Promise<void> {
       const html = renderPowderEmail({
         resortName: resort.name, link, imageUrl: image?.url ?? null,
         imageLabel: image ? image.view + " · " + image.source : undefined,
-        c, unsubscribe,
+        c, unsubscribe, piste: digest?.sections[0]?.piste ?? null,
       });
       const subject = powderSubject(resort.name, c);
       const text = subject + "\nNov sneg v zadnjih 24 urah: " + String(c.snow).replace(".", ",") + " cm\nTemperatura: " +

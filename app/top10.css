@@ -121,3 +121,4 @@ html[data-theme="dark"] .t10-score.great .t10-bar>span{background:#5fd38d}
   .t10-thumb{width:70px;height:60px}
   .t10-score strong{font-size:1.25rem}
 }
+.t10-piste-source{display:block;margin-top:2px;font-size:.65625rem;color:var(--muted);line-height:1.3}

@@ -2,6 +2,8 @@ import { camerasForResort, resortById } from "../lib/catalog.ts";
 import { resortUrl, weatherCodeLabel } from "../lib/resorts.ts";
 import { jpegSources } from "../lib/sources.ts";
 import type { Camera } from "../lib/types.ts";
+import { pisteDepthText, pisteSlopesText, pisteSourceText, type PisteSnow } from "../lib/piste-snow.ts";
+import { pisteSnowFor } from "./piste-snow.ts";
 
 /**
  * Jutranje obvestilo »Vsak dan zjutraj«: razmere (Open-Meteo), slika s kamere in povezava na video v živo.
@@ -169,7 +171,7 @@ function timeLabel(): string {
 }
 
 
-export type DigestSection = { resortId: string; resortName: string; link: string; image: DigestImage | null; conditions: DigestConditions };
+export type DigestSection = { resortId: string; resortName: string; link: string; image: DigestImage | null; conditions: DigestConditions; piste?: PisteSnow | null };
 
 export type Digest = {
   resortIds: string[];
@@ -189,7 +191,7 @@ function smsLine(name: string, c: DigestConditions): string {
   const parts = [
     c.temperature !== null ? deg(c.temperature) : null,
     c.weather ? c.weather.toLowerCase() : null,
-    c.snowDepthCm !== null ? "sneg " + cm(c.snowDepthCm) : null,
+    null,
     c.newSnow24hCm ? "nov sneg " + cm(c.newSnow24hCm) : null,
   ].filter(Boolean);
   return name + ": " + parts.join(", ");
@@ -217,7 +219,7 @@ function sectionHtml(s: DigestSection, many: boolean): string {
   const conditions = c.ok
     ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' +
       '<tr>' + tile("Temperatura", deg(c.temperature), c.apparent !== null ? "občutek " + deg(c.apparent) : undefined) + tile("Vreme", c.weather ?? "–", c.wind !== null ? "veter " + Math.round(c.wind) + " km/h" : undefined) + "</tr>" +
-      '<tr>' + tile("Višina snega", cm(c.snowDepthCm), c.elevation !== null ? "model za " + c.elevation + " m n. v." : undefined) + tile("Nov sneg (24 h)", cm(c.newSnow24hCm)) + "</tr>" +
+      '<tr>' + tile("Sneg na progah", pisteDepthText(s.piste), [pisteSlopesText(s.piste), pisteSourceText(s.piste)].filter(Boolean).join(" · ") || undefined) + tile("Nov sneg (24 h)", cm(c.newSnow24hCm)) + "</tr>" +
       "</table>" +
       '<p style="margin:10px 6px 0;font-size:14px;line-height:1.5;color:#5e5a55;">Danes: ' + esc((c.todayWeather ?? "–").toLowerCase()) + ", od " + esc(deg(c.todayMin)) + " do " + esc(deg(c.todayMax)) + (c.todaySnowCm ? ", napovedan sneg " + esc(cm(c.todaySnowCm)) : "") + (c.sunrise ? ", sončni vzhod ob " + esc(c.sunrise) : "") + ".</p>"
     : '<p style="margin:0 6px;font-size:15px;line-height:1.5;color:#5e5a55;">Vremenskih razmer trenutno ni bilo mogoče pridobiti. Poglejte kamero v živo.</p>';
@@ -273,8 +275,9 @@ export function renderEmail(d: { resortName: string; link: string; image: Digest
 async function sectionFor(resortId: string, origin: string): Promise<DigestSection | null> {
   const resort = resortById[resortId];
   if (!resort) return null;
-  const [conditions, image] = await Promise.all([
+  const [conditions, piste, image] = await Promise.all([
     fetchConditions(resortId),
+    pisteSnowFor(resortId).catch(() => null),
     (async () => {
       const picked = pickDigestImage(resortId);
       if (!picked) return null;
@@ -285,7 +288,7 @@ async function sectionFor(resortId: string, origin: string): Promise<DigestSecti
       return picked;
     })(),
   ]);
-  return { resortId, resortName: resort.name, link: origin + resortUrl(resortId), image, conditions };
+  return { resortId, resortName: resort.name, link: origin + resortUrl(resortId), image, conditions, piste };
 }
 
 /** Jutranje obvestilo za eno ali več smučišč: razdelek za vsako smučišče. */

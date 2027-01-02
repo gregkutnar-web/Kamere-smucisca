@@ -17,6 +17,7 @@ import {
 import type { Theme } from "@/lib/theme";
 import type { Camera, CameraStatus } from "@/lib/types";
 import { CameraCard } from "./CameraCard";
+import { PisteSnowBlock } from "./PisteSnow";
 import { IconNews, ResortBell, ResortNews } from "./Extras";
 import { HeaderBanner } from "./HeaderBanner";
 import { ThemeToggle } from "./ThemeToggle";
@@ -295,6 +296,8 @@ export function ResortPage({
           ) : null}
         </div>
       </section>
+
+      {resort.rankable !== false ? <PisteSnowBlock resortId={resort.id} /> : null}
 
       <section className="weather-card" aria-label={`Vreme in napoved sneženja za ${resort.name}`}>
         <div className="weather-header">

@@ -1,3 +1,4 @@
+import { pisteDepthText, pisteSlopesText, pisteSourceText, type PisteSnow } from "../lib/piste-snow.ts";
 import { resortById } from "../lib/catalog.ts";
 import { weatherCodeLabel } from "../lib/resorts.ts";
 import { button, esc, mailShell } from "./mail.ts";
@@ -98,7 +99,7 @@ export function powderSubject(resortName: string, c: PowderConditions): string {
 
 const decimal = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",").replace("-", "−");
 
-export function renderPowderEmail(d: { resortName: string; link: string; imageUrl: string | null; imageLabel?: string; c: PowderConditions; unsubscribe: string; example?: boolean }): string {
+export function renderPowderEmail(d: { resortName: string; link: string; imageUrl: string | null; imageLabel?: string; c: PowderConditions; unsubscribe: string; example?: boolean; piste?: PisteSnow | null }): string {
   const { c } = d;
   const tile = (label: string, value: string, sub: string) =>
     '<td width="50%" valign="top" style="padding:5px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efece7;border-radius:16px;"><tr><td valign="top" style="padding:12px 10px;">' +
@@ -119,7 +120,10 @@ export function renderPowderEmail(d: { resortName: string; link: string; imageUr
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;table-layout:fixed;">' +
     "<tr>" + tile("Nov sneg", decimal(c.snow) + " cm", "v zadnjih 24 urah") + tile("Temperatura", decimal(c.temperature) + " °C", c.elevation !== null ? "na " + c.elevation + " m n. v." : "na smučišču") + "</tr>" +
     "<tr>" + tile("Veter", Math.round(c.wind) + " km/h", "sunki do " + Math.round(c.gust) + " km/h") + tile("Dopoldne", c.morningWeather, c.sunny ? "po napovedi" : "vremenska napoved") + "</tr>" +
-    "</table>" + bonus +
+    "</table>" +
+    '<p style="margin:10px 6px 0;font-size:14px;line-height:1.5;color:#1f1e1c;">Sneg na progah: <strong>' + esc(pisteDepthText(d.piste)) + "</strong>" +
+    (pisteSlopesText(d.piste) ? " · " + esc(pisteSlopesText(d.piste)) : "") +
+    (pisteSourceText(d.piste) ? '<br><span style="font-size:12px;color:#5e5a55;">' + esc(pisteSourceText(d.piste)) + "</span>" : "") + "</p>" + bonus +
     '<div style="text-align:center;">' + button(d.link, "Poglej kamere v živo") + "</div>";
   const footer = "To sporočilo prejemate, ker ste vklopili Powder alert za " + esc(d.resortName) + '. <a href="' + esc(d.unsubscribe) + '" style="color:#0055b3;">Odjava od obvestil</a>.<br>Vreme: ' + (d.example ? "primer podatkov" : "Open-Meteo (modelska ocena)") + ".";
   return mailShell(powderSubject(d.resortName, c), body, footer);

@@ -4,6 +4,7 @@ import { resortById } from "@/lib/catalog";
 import { resortUrl, weatherCodeSymbol } from "@/lib/resorts";
 import { normalizeSearch } from "@/lib/format";
 import { IconCloud, IconClose, IconSnowflake, IconSun, IconWind } from "./icons";
+import { pisteDepthText, pisteSlopesText, pisteSourceText, type PisteSnow } from "@/lib/piste-snow";
 
 type DayData = {
   date: string;
@@ -17,7 +18,7 @@ type DayData = {
   weather: string | null;
   sunShare: number | null;
 };
-type ResortData = { id: string; elevation: number | null; thumb: { cameraId: string; url: string } | null; days: (DayData | null)[] };
+type ResortData = { id: string; elevation: number | null; thumb: { cameraId: string; url: string } | null; days: (DayData | null)[]; piste?: PisteSnow | null };
 type Payload = { updatedAt: string; dates: string[]; resorts: ResortData[] };
 type Place = { name: string; lat: number; lng: number; detail?: string; source: "geo" | "place" };
 type Prefs = { place: Place | null; radius: number | null };
@@ -307,12 +308,14 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
                 <span className="t10-name">{resort.name}</span>
                 <span className="t10-sub"><span aria-label={countryName(resort.country)}>{flag(resort.country)}</span> {resort.regionLabel}{distance !== null ? <>{" "}<span className="t10-distance">{Math.round(distance)} km</span></> : null}</span>
                 <span className="t10-stats">
-                  <span title="Višina snega"><IconSnowflake />{d.snowDepthCm === null ? "–" : d.snowDepthCm + " cm"}</span>
+                  <span title="Sneg na progah"><IconSnowflake />{pisteDepthText(r.piste)}</span>
+                  {pisteSlopesText(r.piste) ? <span title="Odprte proge">{pisteSlopesText(r.piste)}</span> : null}
                   <span title="Nov sneg" className={d.newSnowCm ? "fresh" : ""}>+{d.newSnowCm === null ? "–" : dec(d.newSnowCm) + " cm"}</span>
                   <span title="Temperatura">{d.temperature === null ? "–" : dec(d.temperature) + " °C"}</span>
                   <span title="Sunki vetra čez dan"><IconWind />{d.windGustKmh === null ? "–" : d.windGustKmh + " km/h"}</span>
                   <span title={d.weather ?? "Vreme"}><WeatherIcon code={d.weatherCode} /></span>
                 </span>
+                {pisteSourceText(r.piste) ? <span className="t10-piste-source">{pisteSourceText(r.piste)}</span> : null}
               </span>
               <span className={"t10-score " + scoreTone(d.score)}>
                 <strong>{d.score}</strong>
@@ -331,9 +334,10 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
           </button>
           {how ? (
             <div className="t10-how-body">
-              <p>Vsako smučišče dobi za izbrani dan oceno od 0 do 100 glede na vremenski model Open-Meteo na nadmorski višini smučišča:</p>
+              <p>Vsako smučišče dobi za izbrani dan oceno od 0 do 100 glede na sneg na progah, ki ga sporočajo smučišča, in vremenski model Open-Meteo na nadmorski višini smučišča:</p>
               <ul>
-                <li><strong>Višina snega</strong> – do 30 točk (60 cm ali več = vse točke).</li>
+                <li><strong>Sneg na progah</strong> – do 30 točk (60 cm ali več = vse točke). Upoštevamo višino snega, ki jo sporoči smučišče (naravni in umetni sneg, povprečje vznožja in vrha). Če smučišče nima svežega poročila (starejšega od 4 dni ne upoštevamo), dobi nevtralnih 15 točk.</li>
+                <li><strong>Odprte proge</strong> – dodatek do 5 točk glede na delež odprtih prog, če ga smučišče sporoča.</li>
                 <li><strong>Nov sneg</strong> – do 25 točk (20 cm ali več = vse točke). Danes štejemo zadnjih 24 ur, za jutri in pojutrišnjem napoved sneženja čez noč.</li>
                 <li><strong>Sonce</strong> – do 15 točk glede na delež sončnih ur v dnevu.</li>
                 <li><strong>Temperatura</strong> – do 15 točk; najbolje med −12 in −2 °C, ko je sneg suh.</li>
@@ -341,7 +345,7 @@ export function Top10Page({ onOpenResort }: { onOpenResort: (id: string) => void
                 <li><strong>Padavine čez dan</strong> – dež odšteje do 10 točk, sneženje čez dan do 4 točke zaradi slabše vidljivosti.</li>
               </ul>
               <p>Na lestvici so samo delujoča smučišča z žičnicami. Vremenske postaje, planinske koče in Nordijski center Planica niso uvrščeni, njihove kamere pa so še vedno na strani.</p>
-              <p>Razdalja je zračna razdalja od izbrane točke. Odprtosti prog in obratovanja žičnic ne upoštevamo, zato pred odhodom preverite kamere in spletno stran smučišča.</p>
+              <p>Razdalja je zračna razdalja od izbrane točke. Sneg na progah povzemamo po poročilih smučišč (Skiresort.com, za slovenska smučišča tudi Snežni telefon). Obratovanja žičnic ne upoštevamo, zato pred odhodom preverite kamere in spletno stran smučišča.</p>
             </div>
           ) : null}
         </section>
