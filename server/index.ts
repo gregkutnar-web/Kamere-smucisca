@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { handleTop10, isTop10Path } from "./top10.ts";
 import { getPisteSnow } from "./piste-snow.ts";
+import { handleEvents, isEventsPath } from "./events.ts";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -503,6 +504,10 @@ const server = createServer(async (req, res) => {
       } catch {
         sendJson(res, 502, { error: "Podatkov o snegu na progah trenutno ni mogoče naložiti." });
       }
+      return;
+    }
+    if (isEventsPath(url.pathname)) {
+      await handleEvents(req, res);
       return;
     }
     const weatherMatch = url.pathname.match(/^\/api\/weather\/([^/]+)$/);
