@@ -1,3 +1,4 @@
+import { emailKind, trackEmail } from "./stats.ts";
 /** Pošiljanje e-pošte prek Resend. Ključ je samo v spremenljivki okolja. */
 
 export function emailConfigured(): boolean {
@@ -19,6 +20,12 @@ export type SendResult = { ok: true } | { ok: false; status: number; reason: str
 
 export async function sendEmail(to: string, subject: string, html: string, text: string, unsubscribeUrl?: string): Promise<SendResult> {
   if (!emailConfigured()) return { ok: false, status: 0, reason: "ni nastavljeno" };
+  const result = await deliverEmail(to, subject, html, text, unsubscribeUrl);
+  trackEmail(emailKind(subject), result.ok);
+  return result;
+}
+
+async function deliverEmail(to: string, subject: string, html: string, text: string, unsubscribeUrl?: string): Promise<SendResult> {
   const headers: Record<string, string> = {};
   if (unsubscribeUrl) {
     headers["List-Unsubscribe"] = "<" + unsubscribeUrl + ">";

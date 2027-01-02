@@ -17,7 +17,7 @@ const IconInfo = () => <Svg size={16}><circle cx="12" cy="12" r="8.5" /><path d=
 const IconCheck = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="m5 12.5 4.5 4.5L19 7.5" strokeWidth="2.4" /></Svg>;
 
 export type AccountUser = { id: string; email: string; createdAt: string };
-type AccountState = { user: AccountUser | null; deviceAlerts: number; moved?: number; skipped?: number };
+type AccountState = { user: AccountUser | null; deviceAlerts: number; admin?: boolean; moved?: number; skipped?: number };
 type AuthTab = "login" | "register";
 type Dialog = { kind: "auth"; tab: AuthTab } | { kind: "password" } | { kind: "delete" };
 
@@ -66,6 +66,7 @@ type Ctx = {
   /** Poveča se ob vsaki spremembi prijave ali prenosu obvestil. */
   version: number;
   deviceAlerts: number;
+  admin: boolean;
   openAuth: (tab?: AuthTab) => void;
   openDialog: (d: Dialog) => void;
   logout: () => Promise<void>;
@@ -90,7 +91,7 @@ export function ProfileProvider({ children, goAlerts }: { children: ReactNode; g
     const id = s.user?.id ?? null;
     if (bump || id !== userId.current) setVersion((v) => v + 1);
     userId.current = id;
-    setSt({ user: s.user, deviceAlerts: s.deviceAlerts });
+    setSt({ user: s.user, deviceAlerts: s.deviceAlerts, admin: s.admin });
   }, []);
   const commit = (s: AccountState, bump = false) => {
     epoch.current += 1;
@@ -145,7 +146,7 @@ export function ProfileProvider({ children, goAlerts }: { children: ReactNode; g
   };
 
   return (
-    <ProfileCtx.Provider value={{ user: st.user, ready, version, deviceAlerts: st.deviceAlerts, openAuth, openDialog: setDialog, logout, moveAlerts, refresh, goAlerts }}>
+    <ProfileCtx.Provider value={{ user: st.user, ready, version, deviceAlerts: st.deviceAlerts, admin: Boolean(st.admin), openAuth, openDialog: setDialog, logout, moveAlerts, refresh, goAlerts }}>
       {children}
       {dialog?.kind === "auth" ? (
         <AuthDialog start={dialog.tab} deviceAlerts={st.deviceAlerts} onClose={close}
@@ -164,7 +165,7 @@ export function ProfileProvider({ children, goAlerts }: { children: ReactNode; g
 
 /* ---------- Gumb in meni ---------- */
 export function ProfileButton() {
-  const { user, openAuth, openDialog, logout, goAlerts } = useProfile();
+  const { user, openAuth, openDialog, logout, goAlerts, admin } = useProfile();
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -241,6 +242,7 @@ export function ProfileButton() {
               </div>
               <div className="pf-sep" role="separator" />
               {item("alerts", <IconBell />, "Moja obvestila", goAlerts)}
+              {admin ? <a className="pf-item" role="menuitem" href="/statistika" style={{ textDecoration: "none" }}>Statistika</a> : null}
               {item("password", <IconKey />, "Spremeni geslo", () => openDialog({ kind: "password" }))}
               {item("logout", <IconOut />, "Odjava", () => void logout())}
               <div className="pf-sep" role="separator" />

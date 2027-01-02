@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { handleTop10, isTop10Path } from "./top10.ts";
+import { handleStats, isStatsPath } from "./stats.ts";
 import { getPisteSnow } from "./piste-snow.ts";
 import { handleEvents, isEventsPath } from "./events.ts";
 import { readFile, stat } from "node:fs/promises";
@@ -434,7 +435,8 @@ const server = createServer(async (req, res) => {
     const accountMethod = accountRoute && req.method === "POST";
     const resetRoute = isResetPath(url.pathname);
     const unsubRoute = isUnsubscribePath(url.pathname);
-    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod && !accountMethod && !(resetRoute && req.method === "POST") && !(unsubRoute && req.method === "POST")) {
+    const statsEvent = url.pathname === "/api/stats/event";
+    if (req.method !== "GET" && req.method !== "HEAD" && !alertsMethod && !accountMethod && !(resetRoute && req.method === "POST") && !(unsubRoute && req.method === "POST") && !(statsEvent && req.method === "POST")) {
       send(res, 405, "Method not allowed");
       return;
     }
@@ -492,6 +494,10 @@ const server = createServer(async (req, res) => {
       const clip = await resolveClip(clipMatch[1]!);
       if (clip) send(res, 302, null, { Location: clip, "Cache-Control": "no-store" });
       else send(res, 404, null, { "Cache-Control": "no-store" });
+      return;
+    }
+    if (isStatsPath(url.pathname)) {
+      await handleStats(req, res, url);
       return;
     }
     if (isTop10Path(url.pathname)) {

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { accountCookie, addSession, burnPasswordCheck, currentSession, dropSessions, findByEmail, hashPassword, loadAccounts, mutateAccounts, publicAccount, verifyPassword, type Account } from "./accounts-store.ts";
 import { deleteAccountAlerts, deviceAlertCount, ensureDeviceCookie, moveDeviceAlerts } from "./alerts.ts";
+import { isAdminRequest, trackAccount } from "./stats.ts";
 
 /**
  * Profili: registracija in prijava z e-pošto in geslom.
@@ -146,7 +147,7 @@ async function confirmPassword(user: Account, pw: string, field: string) {
 }
 
 async function state(req: IncomingMessage, user: Account | null, extra: Record<string, unknown> = {}) {
-  return { user: user ? publicAccount(user) : null, deviceAlerts: await deviceAlertCount(req), ...extra };
+  return { user: user ? publicAccount(user) : null, deviceAlerts: await deviceAlertCount(req), admin: user ? await isAdminRequest(req) : false, ...extra };
 }
 
 async function maybeMove(req: IncomingMessage, user: Account, body: Record<string, unknown>) {
@@ -190,6 +191,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL) {
         if (previous) delete store.sessions[previous.key];
         return { user, token: addSession(store, user.id) };
       });
+      void trackAccount(req, "register", user.email);
       return json(res, 201, await state(req, user, await maybeMove(req, user, body)), accountCookie(req, token));
     }
 
@@ -214,6 +216,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: URL) {
         if (previous) delete store.sessions[previous.key];
         return addSession(store, found.id);
       });
+      void trackAccount(req, "login", found.email);
       return json(res, 200, await state(req, found, await maybeMove(req, found, body)), accountCookie(req, token));
     }
 

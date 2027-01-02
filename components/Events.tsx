@@ -1,3 +1,4 @@
+import { track } from "@/lib/track";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { resortById, resorts } from "@/lib/catalog";
@@ -413,6 +414,7 @@ function downloadCalendar(e: SkiEvent) {
   const a = document.createElement("a");
   a.href = url;
   a.download = "dogodek-" + e.resortId + "-" + e.start + ".ics";
+  track("event_ics", { id: e.id, label: eventTitle(e) });
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -562,6 +564,7 @@ function EventDetail({ e, onClose, onOpenResort, distance, onResortPage }: {
   const desc = eventDescription(e);
 
   async function share() {
+    track("event_share", { id: e.id, label: eventTitle(e) });
     const url = eventLink(e);
     try {
       if (navigator.share) {
@@ -646,6 +649,9 @@ export function EventsPage({ onOpenResort }: { onOpenResort: (id: string) => voi
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs());
   const [sheet, setSheet] = useState<"filters" | "place" | null>(null);
   const [selected, setSelected] = useState<SkiEvent | null>(null);
+  useEffect(() => {
+    if (selected) track("event_open", { id: selected.id, label: selected.title });
+  }, [selected]);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
   const { types, country, resort, near } = filters;

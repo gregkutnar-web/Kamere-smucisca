@@ -18,6 +18,8 @@ import { ThemeToggle, nextKnobCenter, revealTheme } from "./ThemeToggle";
 import { PhotoHeader } from "./PhotoHeader";
 import { ResortPage } from "./ResortPage";
 import { Viewer } from "./Viewer";
+import { StatsPage } from "./Stats";
+import { track } from "@/lib/track";
 import { ProfileButton, ProfileProvider } from "./Profile";
 import { AlertsProvider, IconBell, IconNews, MyAlerts, NewsPage } from "./Extras";
 import { IconTrophyNav, Top10Page, Top10Promo } from "./Top10";
@@ -42,6 +44,7 @@ function tabFromSearch(): TabId {
 }
 
 export function App() {
+  const statsRoute = typeof window !== "undefined" && /^\/statistika\/?$/.test(window.location.pathname);
   const [activeResortSlug, setActiveResortSlug] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return parseResortSlug(window.location.pathname);
@@ -84,6 +87,29 @@ export function App() {
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  useEffect(() => {
+    if (statsRoute) return;
+    track("page", { ref: document.referrer || undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (statsRoute) return;
+    if (activeResortSlug) {
+      track("resort", { id: activeResortSlug });
+      return;
+    }
+    const id = tab === "novice" && newsView === "dogodki" ? "dogodki" : tab;
+    track("tab", { id });
+    firstView.current = false;
+  }, [activeResortSlug, tab, newsView, statsRoute]);
+
+  useEffect(() => {
+    if (statsRoute || !openCamera) return;
+    track("camera", { id: openCamera.id });
+  }, [openCamera, statsRoute]);
 
   useEffect(() => {
     if (activeResortSlug) {
@@ -189,6 +215,16 @@ export function App() {
 
   const closedMatches = useMemo(() => findClosedResorts(query), [query]);
 
+  useEffect(() => {
+    if (statsRoute) return;
+    const q = query.trim();
+    if (q.length < 2) return;
+    const timer = window.setTimeout(() => {
+      track("search", { q, closed: closedMatches.length > 0 });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [query, closedMatches, statsRoute]);
+
   const visibleCameras = useMemo(() => {
     const needle = normalizeSearch(query.trim());
     return cameras.filter((camera) => {
@@ -266,6 +302,14 @@ export function App() {
       : tab === "priljubljene"
         ? "Kamere, ki jih želite imeti pri roki."
         : "Žive slike smučišč, hitro in pregledno.";
+
+  if (statsRoute) {
+    return (
+      <div className="app-shell">
+        <StatsPage />
+      </div>
+    );
+  }
 
   return (
     <ProfileProvider goAlerts={() => navigateHome("obvestila")}>
